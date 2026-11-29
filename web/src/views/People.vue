@@ -87,6 +87,38 @@ function startEdit(s) {
     motherName: s.motherName || "",
     address: s.address || "",
   };
+  editCardUid.value = "";
+  editCardMsg.value = "";
+  loadEditCards();
+}
+const editCards = ref([]);
+const editCardUid = ref("");
+const editCardMsg = ref("");
+async function loadEditCards() {
+  editCards.value = [];
+  if (!editing.value) return;
+  const r = await api(`/schools/${sid}/students/${editing.value.id}/cards`);
+  if (r.status === 200) editCards.value = (r.json.cards || []).filter((c) => c.kind === "NFC");
+}
+async function linkEditCard() {
+  editCardMsg.value = "";
+  const r = await api(`/schools/${sid}/nfc-cards`, { method: "POST", body: { studentId: editing.value.id, uid: editCardUid.value } });
+  if (r.status === 201 || r.status === 200) {
+    editCardMsg.value = r.json.alreadyLinked
+      ? "This card is already linked to this student."
+      : `RFID card ••••${r.json.card.uidLast4} linked — it will sync to the gate machine automatically.`;
+    editCardUid.value = "";
+    loadEditCards();
+    if (nfcStudentId.value === editing.value.id) loadNfcCards();
+  } else {
+    editCardMsg.value = friendlyError(r.json?.error) || `Could not link the card (${r.json?.error || r.status}).`;
+  }
+}
+async function revokeEditCard(id) {
+  await api(`/schools/${sid}/cards/${id}/revoke`, { method: "POST", body: { reason: "revoked from edit form" } });
+  editCardMsg.value = "Card revoked — it will no longer work at the gate machine.";
+  loadEditCards();
+  if (editing.value && nfcStudentId.value === editing.value.id) loadNfcCards();
 }
 const editSaving = ref(false);
 const editErr = ref("");
@@ -434,6 +466,23 @@ const filteredTeachers = computed(() => {
           <button type="button" class="btn btn-ghost flex-1" :disabled="editSaving" @click="editing = null">Cancel</button>
         </div>
         <p v-if="editErr" class="md:col-span-4 text-sm text-red-700">Error: {{ editErr }}</p>
+        <div class="md:col-span-4 border-t border-slate-100 pt-3">
+          <div class="font-semibold text-sm mb-1">🪪 RFID card (gate machine)</div>
+          <div v-if="editCards.length" class="space-y-1 mb-2">
+            <div v-for="c in editCards" :key="c.id" class="flex flex-wrap gap-2 items-center text-sm border rounded-lg px-3 py-2">
+              <span>Card ••••{{ c.uidLast4 }}</span>
+              <span class="badge" :class="c.status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'">{{ c.status }}</span>
+              <button v-if="c.status === 'ACTIVE'" type="button" class="btn btn-ghost !py-1 text-xs !text-rose-600 ml-auto" @click="revokeEditCard(c.id)">Revoke</button>
+            </div>
+          </div>
+          <p v-else class="text-sm text-slate-400 mb-2">No RFID card linked yet.</p>
+          <div class="flex flex-wrap gap-2 items-center">
+            <input v-model="editCardUid" class="input !w-64" placeholder="Card number (printed on the card)" />
+            <button type="button" class="btn btn-ghost" :disabled="!editCardUid" @click="linkEditCard">Link card</button>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Linking a new card replaces the old one. The number syncs to the gate machine automatically.</p>
+          <p v-if="editCardMsg" class="text-sm mt-1 text-slate-600">{{ editCardMsg }}</p>
+        </div>
       </form>
       <div class="card mb-4 flex flex-wrap gap-2 items-center">
         <input v-model="stuQuery" class="input flex-1 min-w-[200px]" placeholder="Search student, admission no, guardian name / phone…" />
