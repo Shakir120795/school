@@ -182,6 +182,11 @@ const DB_UPDATE_STATEMENTS = [
   ["EventAttendance: table (Phase 76)", `CREATE TABLE IF NOT EXISTS "EventAttendance" ("id" TEXT NOT NULL, "schoolId" TEXT NOT NULL, "eventId" TEXT NOT NULL, "studentId" TEXT NOT NULL, "present" BOOLEAN NOT NULL DEFAULT true, "markedByMembershipId" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "EventAttendance_pkey" PRIMARY KEY ("id"), CONSTRAINT "EventAttendance_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "CalendarEvent"("id") ON DELETE CASCADE ON UPDATE CASCADE, CONSTRAINT "EventAttendance_schoolId_studentId_fkey" FOREIGN KEY ("schoolId", "studentId") REFERENCES "Student"("schoolId", "id") ON DELETE CASCADE ON UPDATE CASCADE)`],
   ["EventAttendance: unique index (Phase 76)", `CREATE UNIQUE INDEX IF NOT EXISTS "EventAttendance_eventId_studentId_key" ON "EventAttendance"("eventId", "studentId")`],
   ["EventAttendance: student index (Phase 76)", `CREATE INDEX IF NOT EXISTS "EventAttendance_schoolId_studentId_idx" ON "EventAttendance"("schoolId", "studentId")`],
+  ["Device: serial number column (Phase 78)", `ALTER TABLE "Device" ADD COLUMN IF NOT EXISTS "serialNo" TEXT`],
+  ["Device: serial number unique index (Phase 78)", `CREATE UNIQUE INDEX IF NOT EXISTS "Device_serialNo_key" ON "Device"("serialNo")`],
+  ["CardCredential: device card number column (Phase 78)", `ALTER TABLE "CardCredential" ADD COLUMN IF NOT EXISTS "uidValue" TEXT`],
+  ["DeviceCommand: table (Phase 78)", `CREATE TABLE IF NOT EXISTS "DeviceCommand" ("id" TEXT NOT NULL, "schoolId" TEXT NOT NULL, "deviceId" TEXT NOT NULL, "command" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT 'PENDING', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "sentAt" TIMESTAMP(3), "ackedAt" TIMESTAMP(3), CONSTRAINT "DeviceCommand_pkey" PRIMARY KEY ("id"), CONSTRAINT "DeviceCommand_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE CASCADE ON UPDATE CASCADE, CONSTRAINT "DeviceCommand_deviceId_fkey" FOREIGN KEY ("deviceId") REFERENCES "Device"("id") ON DELETE CASCADE ON UPDATE CASCADE)`],
+  ["DeviceCommand: queue index (Phase 78)", `CREATE INDEX IF NOT EXISTS "DeviceCommand_schoolId_deviceId_status_idx" ON "DeviceCommand"("schoolId", "deviceId", "status")`],
 ];
 
 router.post("/platform/apply-db-updates", asyncRoute(async (req, res) => {

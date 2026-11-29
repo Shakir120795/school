@@ -3,6 +3,7 @@ import authRoutes from "./routes/auth.js";
 import parentAuthRoutes from "./routes/parentAuth.js";
 import schoolRoutes from "./routes/schools.js";
 import attendanceRoutes from "./routes/attendance.js";
+import iclockRoutes from "./routes/iclock.js";
 import noticeRoutes from "./routes/notices.js";
 import webhookRoutes from "./routes/webhooks.js";
 import pushRoutes from "./routes/push.js";
@@ -75,6 +76,7 @@ export function createApp() {
   app.use("/auth", parentAuthRoutes); // /auth/parent-otp/*
   app.use("/schools", schoolRoutes);
   app.use("/", attendanceRoutes); // /attendance/scan + /schools/:id/attendance/*
+  app.use("/", iclockRoutes); // /iclock/* ADMS gate devices (Phase 78)
   app.use("/", noticeRoutes); // /schools/:id/notices/*
   app.use("/", pushRoutes); // /schools/:id/push-tokens
   app.use("/", inboxRoutes); // /schools/:id/my-notifications

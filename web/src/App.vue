@@ -118,7 +118,6 @@ const NAV = [
   { to: "/students", label: "My Students", icon: "cap", roles: ["TEACHER"] },
   { to: "/people", label: "Students & Staff", icon: "users", roles: ["SCHOOL_ADMIN", "PRINCIPAL"] },
   { to: "/attendance", label: "Attendance", icon: "check-circle", roles: ["SCHOOL_ADMIN", "PRINCIPAL", "TEACHER"] },
-  { to: "/scanner", label: "Gate Scanner", icon: "scan", roles: ["SCHOOL_ADMIN", "PRINCIPAL", "TEACHER", "STAFF"] },
   { to: "/pickup", label: "Pickup", icon: "shield", roles: ["SCHOOL_ADMIN", "PRINCIPAL", "TEACHER", "STAFF", "PARENT"] },
   { to: "/rollcall", label: "Roll-Call", icon: "clipboard", roles: ["SCHOOL_ADMIN", "PRINCIPAL", "TEACHER"] },
   { to: "/homework", label: "Homework", icon: "book", roles: ["SCHOOL_ADMIN", "PRINCIPAL", "TEACHER", "PARENT"] },
@@ -193,7 +192,6 @@ const mobileNav = computed(() => {
   if (role.value === "TEACHER") return [
     { to: "/", label: "Dashboard", icon: "grid" },
     { to: "/rollcall", label: "Roll-Call", icon: "clipboard" },
-    { to: "/scanner", label: "Gate Scanner", icon: "scan" },
     { to: "/students", label: "My Students", icon: "cap" },
     { to: "/homework", label: "Homework", icon: "book" },
   ];
@@ -205,7 +203,6 @@ const mobileNav = computed(() => {
   if (["SCHOOL_ADMIN", "PRINCIPAL"].includes(role.value)) return [
     { to: "/", label: "Dashboard", icon: "grid" },
     { to: "/people", label: "Students & Staff", icon: "users" },
-    { to: "/scanner", label: "Gate Scanner", icon: "scan" },
     { to: "/fees", label: "Fees", icon: "card" },
     { to: "/support", label: "Support & PTM", icon: "chat" },
   ];

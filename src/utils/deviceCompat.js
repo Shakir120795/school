@@ -1,0 +1,46 @@
+import { prisma } from "../db.js";
+
+// Phase 78: gate-device (ADMS) support relies on columns/table that land via
+// /platform/apply-db-updates AFTER the code deploys. Probe for them (the
+// studentCompat pattern) so older/live-without-apply states degrade instead
+// of 500ing: no serial column -> devices simply never match a school; no
+// uidValue column -> card numbers are not kept for device sync; no command
+// table -> sync queueing is a no-op.
+const cache = { serial: null, uidValue: null, commands: null };
+
+async function hasColumn(table, column) {
+  try {
+    const rows = await prisma.$queryRaw`
+      SELECT 1 AS ok FROM information_schema.columns
+      WHERE table_name = ${table} AND column_name = ${column} LIMIT 1`;
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function hasTable(table) {
+  try {
+    const rows = await prisma.$queryRaw`
+      SELECT 1 AS ok FROM information_schema.tables
+      WHERE table_name = ${table} LIMIT 1`;
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function deviceSerialReady() {
+  if (cache.serial === null) cache.serial = await hasColumn("Device", "serialNo");
+  return cache.serial;
+}
+
+export async function cardUidValueReady() {
+  if (cache.uidValue === null) cache.uidValue = await hasColumn("CardCredential", "uidValue");
+  return cache.uidValue;
+}
+
+export async function deviceCommandsReady() {
+  if (cache.commands === null) cache.commands = await hasTable("DeviceCommand");
+  return cache.commands;
+}

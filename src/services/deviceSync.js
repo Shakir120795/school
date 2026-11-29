@@ -1,0 +1,82 @@
+import { prisma } from "../db.js";
+import { deviceCommandsReady, cardUidValueReady } from "../utils/deviceCompat.js";
+
+// Phase 78: app -> gate device sync (the locked two-way design). When a card
+// is linked or a staff fingerprint PIN is set in the app, a ZKTeco/ADMS user
+// command is queued for every active gate device of the school; the device
+// polls /iclock/getrequest and applies it, so the machine always holds the
+// same card list as the app. Queueing is probe-guarded: before the
+// DeviceCommand table lands it is a silent no-op.
+
+export function asciiName(name) {
+  return String(name || "")
+    .replace(/[^\x20-\x7E]/g, " ")
+    .replace(/[\t\r\n]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 24) || "USER";
+}
+
+export function userUpsertCommand({ pin, name, cardNo }) {
+  return `DATA USER PIN=${pin}\tName=${asciiName(name)}\tCardNo=${cardNo || ""}\tGrp=1\tPri=0`;
+}
+
+export function userDeleteCommand(pin) {
+  return `DATA DELETE USER PIN=${pin}`;
+}
+
+async function activeDevices(schoolId) {
+  return prisma.device.findMany({ where: { schoolId, status: "ACTIVE" }, select: { id: true } });
+}
+
+async function queue(schoolId, deviceId, command) {
+  await prisma.deviceCommand.create({ data: { schoolId, deviceId, command } });
+}
+
+export async function queueUserUpsert(schoolId, user) {
+  if (!(await deviceCommandsReady())) return 0;
+  const devices = await activeDevices(schoolId);
+  for (const d of devices) await queue(schoolId, d.id, userUpsertCommand(user));
+  return devices.length;
+}
+
+export async function queueUserDelete(schoolId, pin) {
+  if (!(await deviceCommandsReady()) || !pin) return 0;
+  const devices = await activeDevices(schoolId);
+  for (const d of devices) await queue(schoolId, d.id, userDeleteCommand(pin));
+  return devices.length;
+}
+
+// Full rebuild for ONE device: drop its pending queue, then queue every
+// active card / staff PIN the app holds a number for. Cards linked before
+// uidValue existed have no number stored; they are counted as skipped so
+// the office knows to re-link them once.
+export async function queueFullSync(schoolId, deviceId) {
+  if (!(await deviceCommandsReady())) return { ready: false, queued: 0, skipped: 0 };
+  await prisma.deviceCommand.deleteMany({ where: { schoolId, deviceId, status: "PENDING" } });
+  let queued = 0;
+  let skipped = 0;
+  if (await cardUidValueReady()) {
+    const rows = await prisma.$queryRaw`
+      SELECT c."uidValue" AS pin, c."ownerType" AS kind,
+             s."fullName" AS student_name, t."displayName" AS teacher_name
+      FROM "CardCredential" c
+      LEFT JOIN "Student" s ON s."id" = c."studentId"
+      LEFT JOIN "TeacherProfile" t ON t."id" = c."teacherProfileId"
+      WHERE c."schoolId" = ${schoolId} AND c."kind" = 'NFC' AND c."status" = 'ACTIVE'`;
+    for (const r of rows) {
+      if (!r.pin) { skipped += 1; continue; }
+      const isStudent = r.kind === "STUDENT";
+      await queue(schoolId, deviceId, userUpsertCommand({
+        pin: r.pin,
+        name: isStudent ? r.student_name : r.teacher_name,
+        cardNo: isStudent ? r.pin : "",
+      }));
+      queued += 1;
+    }
+  } else {
+    const count = await prisma.cardCredential.count({ where: { schoolId, kind: "NFC", status: "ACTIVE" } });
+    skipped = count;
+  }
+  return { ready: true, queued, skipped };
+}

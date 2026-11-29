@@ -3,7 +3,12 @@
   "buildCommand": "npx prisma generate && cd web && npm install && npm run build",
   "outputDirectory": "web/dist",
   "functions": {
-    "api/index.js": { "maxDuration": 60, "regions": ["bom1"] }
+    "api/index.js": {
+      "maxDuration": 60,
+      "regions": [
+        "bom1"
+      ]
+    }
   },
   "rewrites": [
     {
@@ -20,6 +25,10 @@
     },
     {
       "source": "/attendance/(.*)",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/iclock/(.*)",
       "destination": "/api/index.js"
     },
     {

@@ -200,6 +200,7 @@ model School {
   teacherProfiles        TeacherProfile[]
   cardCredentials        CardCredential[]
   devices                Device[]
+  deviceCommands         DeviceCommand[]
   studentScanEvents      StudentScanEvent[]
   studentAttendances     StudentAttendance[]
   staffScanEvents        StaffScanEvent[]
@@ -588,6 +589,22 @@ model CardCredential {
   @@index([schoolId, teacherProfileId])
 }
 
+model DeviceCommand {
+  id        String    @id @default(cuid())
+  schoolId  String
+  deviceId  String
+  command   String
+  status    String    @default("PENDING") // PENDING | SENT | DONE | FAILED
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+  ackedAt   DateTime?
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, deviceId, status])
+}
+
 model Device {
   id            String       @id @default(cuid())
   schoolId      String
@@ -601,6 +618,7 @@ model Device {
   school            School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   studentScanEvents StudentScanEvent[]
   staffScanEvents   StaffScanEvent[]
+  commands          DeviceCommand[]
 
   @@index([schoolId, status])
 }

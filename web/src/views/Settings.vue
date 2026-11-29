@@ -63,6 +63,19 @@ function note(r, ok) { msg.value = r.status < 300 ? ok : `Error: ${r.json.error 
 async function addYear() { note(await api(`/schools/${sid}/academic-years`, { method: "POST", body: year.value }), "Academic year added."); }
 async function addRoom() { note(await api(`/schools/${sid}/classrooms`, { method: "POST", body: { ...room.value, academicYearId: room.value.academicYearId || years.value[0]?.id } }), "Classroom added."); }
 async function addSubject() { note(await api(`/schools/${sid}/subjects`, { method: "POST", body: subject.value }), "Subject added."); }
+const serialInputs = ref({});
+const syncMsg = ref("");
+async function saveSerial(d) {
+  const r = await api(`/schools/${sid}/devices/${d.id}/serial`, { method: "PATCH", body: { serialNo: serialInputs.value[d.id] || "" } });
+  if (r.status === 200) { syncMsg.value = `Serial saved for ${d.name}. The machine will connect by itself now.`; load(); }
+  else syncMsg.value = r.json?.error === "SERIAL_IN_USE" ? "This serial number is already saved for another device." : `Could not save the serial (${r.json?.error || r.status}).`;
+}
+async function syncDevice(d) {
+  syncMsg.value = "Syncing…";
+  const r = await api(`/schools/${sid}/devices/${d.id}/sync`, { method: "POST", body: {} });
+  if (r.status === 200) syncMsg.value = `${d.name}: ${r.json.queued} card(s)/PIN(s) bheje gaye machine ko.${r.json.skipped ? ` ${r.json.skipped} card(s) ke number app me nahi hain — unhe People me dobara link karo.` : ""} Machine apne aap le lega (thodi der me).`;
+  else syncMsg.value = `Sync nahi ho paya (${r.json?.error || r.status}).`;
+}
 async function addDevice() {
   const r = await api(`/schools/${sid}/devices`, { method: "POST", body: device.value });
   if (r.status === 201) {
@@ -201,14 +214,24 @@ async function onLogoFile(e) {
       <p v-if="newDeviceKey" class="text-sm bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3">
         Device key (shown once): <code class="font-mono break-all">{{ newDeviceKey }}</code>
       </p>
-      <div v-for="d in devices" :key="d.id" class="flex gap-2 py-1.5 text-sm border-b border-slate-100 last:border-0">
-        <span class="font-medium">{{ d.name }}</span>
-        <span class="badge" :class="d.status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'">{{ d.status }}</span>
-        <span class="text-slate-400 ml-auto">Last seen: {{ d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString("en-IN") : "never" }}</span>
+      <div v-for="d in devices" :key="d.id" class="py-2 text-sm border-b border-slate-100 last:border-0">
+        <div class="flex gap-2 items-center">
+          <span class="font-medium">{{ d.name }}</span>
+          <span class="badge" :class="d.status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'">{{ d.status }}</span>
+          <span class="text-slate-400 ml-auto">Last seen: {{ d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString("en-IN") : "never" }}</span>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center mt-1.5">
+          <input v-model="serialInputs[d.id]" class="input !w-56 !py-1.5 text-xs" :placeholder="d.serialNo ? `Serial: ${d.serialNo}` : 'Machine serial no. (SN)'" />
+          <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="saveSerial(d)">Save serial</button>
+          <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="syncDevice(d)">↻ Sync cards to machine</button>
+        </div>
       </div>
+      <p v-if="syncMsg" class="text-sm mt-2 text-slate-600">{{ syncMsg }}</p>
       <div class="mt-3 text-sm bg-slate-50 border border-slate-200 rounded-xl p-3">
-        <div class="font-semibold mb-1">📶 WiFi NFC reader (gate)</div>
-        <p class="text-slate-600">Create a device above for the reader and note its key (it is shown only once). In the reader's own settings, set it to send every card tap as an HTTP POST to <code class="font-mono break-all">https://school.thedigitalwork.in/attendance/nfc-scan</code> with headers <code class="font-mono">X-School-Id</code> (your School ID, shown above) and <code class="font-mono">X-Device-Key</code> (that device key), and JSON body <code class="font-mono">{"uid":"CARD-UID"}</code>. If the reader cannot set headers, it can send <code class="font-mono">schoolId</code> and <code class="font-mono">deviceKey</code> in the same body instead. The first tap of the day counts as entry, the next as exit. Link each student's card number in People → NFC cards.</p>
+        <div class="font-semibold mb-1">🪪 RFID / fingerprint machine (gate) — eSSL K30 Pro jaise ADMS wale device</div>
+        <p class="text-slate-600">1) Upar device banao. 2) Machine ka <b>serial number (SN)</b> — machine ke sticker/menu me milta hai — us device ke neeche wale box me save karo. 3) Machine ke menu me <b>ADMS / Cloud Server</b> on karke server address <code class="font-mono">school.thedigitalwork.in</code> daalo aur LAN cable lagao — machine khud jud jayegi aur "Last seen" yahan dikhne lagega. Baccho ke card number app se <b>khud machine me sync</b> ho jate hain (card link karte hi); turant bhejna ho to "Sync cards to machine" dabao. Staff ke liye People me fingerprint PIN set karo aur machine par usi PIN par ungli register karo. Pehla tap = entry, dusra tap = exit; parents ko app me khabar milti hai.</p>
+        <div class="font-semibold mb-1 mt-3">📶 WiFi card reader (purana option)</div>
+        <p class="text-slate-600">Agar WiFi reader use ho raha hai to uski settings me har tap ko HTTP POST se <code class="font-mono break-all">https://school.thedigitalwork.in/attendance/nfc-scan</code> par bhejo — headers <code class="font-mono">X-School-Id</code> (upar dikha School ID) aur <code class="font-mono">X-Device-Key</code> (device banate waqt mili key), body <code class="font-mono">{"uid":"CARD-NUMBER"}</code>.</p>
       </div>
     </div>
   </div>

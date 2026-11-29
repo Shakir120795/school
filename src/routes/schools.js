@@ -3,6 +3,22 @@ import { prisma } from "../db.js";
 import { requireAuth, requireSchool, ADMIN_ROLES } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, randomToken, hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
+import { deviceSerialReady, cardUidValueReady } from "../utils/deviceCompat.js";
+import { queueUserUpsert, queueUserDelete, queueFullSync } from "../services/deviceSync.js";
+
+// Phase 78 helpers: the card number itself (uidValue) is kept next to the
+// hash so gate devices can be synced; it is printed on the card, not a secret.
+async function storeCardUidValue(cardId, uid) {
+  if (!(await cardUidValueReady())) return;
+  try { await prisma.$executeRaw`UPDATE "CardCredential" SET "uidValue" = ${uid} WHERE "id" = ${cardId}`; } catch { /* sync aid only */ }
+}
+async function readCardUidValue(cardId) {
+  if (!(await cardUidValueReady())) return null;
+  try {
+    const rows = await prisma.$queryRaw`SELECT "uidValue" AS v FROM "CardCredential" WHERE "id" = ${cardId} LIMIT 1`;
+    return rows[0]?.v || null;
+  } catch { return null; }
+}
 import { normalizePhone } from "../services/otp.js";
 import { parseRemoval, softRemoveMember, removedMembers } from "../utils/memberRemoval.js";
 import { childrenByParentUser, classLabel } from "../utils/parentChildren.js";
@@ -1153,7 +1169,52 @@ router.get(
       where: { schoolId: req.params.schoolId },
       select: { id: true, name: true, status: true, lastSeenAt: true },
     });
+    if (await deviceSerialReady()) {
+      try {
+        const rows = await prisma.$queryRaw`SELECT "id", "serialNo" FROM "Device" WHERE "schoolId" = ${req.params.schoolId}`;
+        const byId = Object.fromEntries(rows.map((r) => [r.id, r.serialNo]));
+        for (const d of devices) d.serialNo = byId[d.id] || null;
+      } catch { /* serial display only */ }
+    }
     return res.json({ devices });
+  })
+);
+
+// Phase 78: bind a gate machine to this school by its serial number (the
+// SN printed on the device / shown in its menu), and push the app's card
+// list to it (sync).
+router.patch(
+  "/:schoolId/devices/:deviceId/serial",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    if (!(await deviceSerialReady())) return res.status(503).json({ error: "DEVICE_SYNC_NOT_READY" });
+    const serialNo = String(req.body?.serialNo || "").trim();
+    if (!/^[A-Za-z0-9-]{4,32}$/.test(serialNo)) return res.status(400).json({ error: "INVALID_SERIAL" });
+    const device = await prisma.device.findFirst({ where: { id: req.params.deviceId, schoolId: req.params.schoolId }, select: { id: true } });
+    if (!device) return res.status(404).json({ error: "DEVICE_NOT_FOUND" });
+    try {
+      await prisma.$executeRaw`UPDATE "Device" SET "serialNo" = ${serialNo} WHERE "id" = ${device.id}`;
+    } catch (e) {
+      if (String(e?.message || "").includes("Device_serialNo_key") || String(e?.message || "").includes("duplicate key")) {
+        return res.status(409).json({ error: "SERIAL_IN_USE" });
+      }
+      throw e;
+    }
+    return res.json({ ok: true, serialNo });
+  })
+);
+
+router.post(
+  "/:schoolId/devices/:deviceId/sync",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const device = await prisma.device.findFirst({ where: { id: req.params.deviceId, schoolId: req.params.schoolId }, select: { id: true } });
+    if (!device) return res.status(404).json({ error: "DEVICE_NOT_FOUND" });
+    const r = await queueFullSync(req.params.schoolId, device.id);
+    if (!r.ready) return res.status(503).json({ error: "DEVICE_SYNC_NOT_READY" });
+    return res.json({ ok: true, queued: r.queued, skipped: r.skipped });
   })
 );
 
@@ -1189,11 +1250,19 @@ router.post(
   requireAuth,
   requireSchool(WRITE),
   asyncRoute(async (req, res) => {
+    const before = await prisma.cardCredential.findFirst({
+      where: { id: req.params.cardId, schoolId: req.params.schoolId, status: "ACTIVE" },
+      select: { id: true, kind: true },
+    });
     const card = await prisma.cardCredential.updateMany({
       where: { id: req.params.cardId, schoolId: req.params.schoolId, status: "ACTIVE" },
       data: { status: "REVOKED", revokedAt: new Date(), revokeReason: req.body?.reason || "revoked" },
     });
     if (!card.count) return res.status(404).json({ error: "ACTIVE_CARD_NOT_FOUND" });
+    if (before?.kind === "NFC") {
+      const pin = await readCardUidValue(before.id);
+      if (pin) await queueUserDelete(req.params.schoolId, pin);
+    }
     return res.json({ ok: true });
   })
 );
@@ -1249,6 +1318,8 @@ router.post(
     if (existing && existing.schoolId !== schoolId) return res.status(409).json({ error: "NFC_CARD_IN_USE" });
     if (existing && existing.status === "ACTIVE") {
       if (existing.studentId !== student.id) return res.status(409).json({ error: "NFC_CARD_IN_USE" });
+      await storeCardUidValue(existing.id, uid);
+      await queueUserUpsert(schoolId, { pin: uid, name: student.fullName, cardNo: uid });
       return res.json({ card: { id: existing.id, kind: "NFC", status: existing.status, uidLast4: existing.uidLast4, issuedAt: existing.issuedAt }, alreadyLinked: true });
     }
     // Resolve the student's other active NFC cards BEFORE the transaction
@@ -1274,6 +1345,8 @@ router.post(
         data: { schoolId, ownerType: "STUDENT", studentId: student.id, tokenHash, kind: "NFC", uidLast4: uid.slice(-4) },
       });
     });
+    await storeCardUidValue(card.id, uid);
+    await queueUserUpsert(schoolId, { pin: uid, name: student.fullName, cardNo: uid });
     return res.status(201).json({ card: { id: card.id, kind: "NFC", status: card.status, uidLast4: card.uidLast4, issuedAt: card.issuedAt } });
   })
 );
@@ -1285,6 +1358,76 @@ router.get(
   asyncRoute(async (req, res) => {
     const cards = await prisma.cardCredential.findMany({
       where: { schoolId: req.params.schoolId, studentId: req.params.studentId },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, kind: true, status: true, uidLast4: true, issuedAt: true, lastUsedAt: true, revokedAt: true },
+    });
+    return res.json({ cards });
+  })
+);
+
+// --- Staff fingerprint PIN (Phase 78) -------------------------------------------------
+// Staff enter by fingerprint on the gate machine. The fingerprint itself is
+// enrolled ON the device under a numeric PIN; the app stores that PIN as an
+// NFC-kind staff credential so a device log line with this PIN resolves to
+// the teacher, exactly like a card tap.
+router.post(
+  "/:schoolId/staff-device-pin",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const missing = requireFields(req.body, ["teacherProfileId", "pin"]);
+    if (missing) return res.status(400).json({ error: "MISSING_FIELDS", missing });
+    const pin = String(req.body.pin || "").trim();
+    if (!/^\d{8,10}$/.test(pin)) return res.status(400).json({ error: "INVALID_PIN" });
+    const schoolId = req.params.schoolId;
+    const teacher = await prisma.teacherProfile.findFirst({ where: { id: req.body.teacherProfileId, schoolId } });
+    if (!teacher) return res.status(404).json({ error: "TEACHER_NOT_FOUND" });
+    const tokenHash = hashToken(nfcToken(pin));
+    const existing = await prisma.cardCredential.findUnique({ where: { tokenHash } });
+    if (existing && existing.schoolId !== schoolId) return res.status(409).json({ error: "PIN_IN_USE" });
+    if (existing && existing.status === "ACTIVE") {
+      if (existing.teacherProfileId !== teacher.id) return res.status(409).json({ error: "PIN_IN_USE" });
+      await storeCardUidValue(existing.id, pin);
+      await queueUserUpsert(schoolId, { pin, name: teacher.displayName, cardNo: "" });
+      return res.json({ card: { id: existing.id, kind: "NFC", status: existing.status, uidLast4: existing.uidLast4 }, alreadySet: true });
+    }
+    const others = await prisma.cardCredential.findMany({
+      where: { schoolId, teacherProfileId: teacher.id, kind: "NFC", status: "ACTIVE", ...(existing ? { NOT: { id: existing.id } } : {}) },
+      select: { id: true },
+    });
+    const othersPins = [];
+    for (const o of others) { const p = await readCardUidValue(o.id); if (p) othersPins.push(p); }
+    const card = await prisma.$transaction(async (tx) => {
+      if (others.length) {
+        await tx.cardCredential.updateMany({
+          where: { id: { in: others.map((c) => c.id) } },
+          data: { status: "REPLACED", revokedAt: new Date(), revokeReason: "replaced by a new fingerprint PIN" },
+        });
+      }
+      if (existing) {
+        return tx.cardCredential.update({
+          where: { id: existing.id },
+          data: { studentId: null, teacherProfileId: teacher.id, ownerType: "STAFF", status: "ACTIVE", issuedAt: new Date(), revokedAt: null, revokeReason: null, uidLast4: pin.slice(-4) },
+        });
+      }
+      return tx.cardCredential.create({
+        data: { schoolId, ownerType: "STAFF", teacherProfileId: teacher.id, tokenHash, kind: "NFC", uidLast4: pin.slice(-4) },
+      });
+    });
+    await storeCardUidValue(card.id, pin);
+    for (const p of othersPins) await queueUserDelete(schoolId, p);
+    await queueUserUpsert(schoolId, { pin, name: teacher.displayName, cardNo: "" });
+    return res.status(201).json({ card: { id: card.id, kind: "NFC", status: card.status, uidLast4: card.uidLast4 } });
+  })
+);
+
+router.get(
+  "/:schoolId/teachers/:teacherProfileId/cards",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const cards = await prisma.cardCredential.findMany({
+      where: { schoolId: req.params.schoolId, teacherProfileId: req.params.teacherProfileId },
       orderBy: { createdAt: "desc" },
       select: { id: true, kind: true, status: true, uidLast4: true, issuedAt: true, lastUsedAt: true, revokedAt: true },
     });

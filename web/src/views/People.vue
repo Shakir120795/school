@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import QRCode from "qrcode";
 import { api, session, friendlyError, fmtDate, myRole } from "../api.js";
 import { usePager, matchStatus } from "../composables/usePager.js";
 import Pager from "../components/Pager.vue";
@@ -18,11 +17,7 @@ const years = ref([]);
 const memberships = ref([]);
 const guardians = ref([]);
 const msg = ref("");
-const qrDataUrl = ref("");
-const printSelection = ref([]);
 const schoolName = ref("Smart School");
-const printCards = ref([]);
-const qrFor = ref("");
 
 const emptyStudent = () => ({
   admissionNo: "", fullName: "", classroomId: "", academicYearId: "", rollNo: "", photoUrl: "",
@@ -270,34 +265,10 @@ async function doAssign() {
 async function doIncharge() {
   note(await api(`/schools/${sid}/class-incharge`, { method: "POST", body: { ...incharge.value, academicYearId: incharge.value.academicYearId || years.value[0]?.id, effectiveFrom: incharge.value.effectiveFrom || new Date().toISOString().slice(0, 10) } }), "Class incharge saved.");
 }
-async function issueCard(body, label) {
-  const r = await api(`/schools/${sid}/cards`, { method: "POST", body });
-  if (r.status !== 201) return note(r);
-  qrFor.value = label;
-  qrDataUrl.value = await QRCode.toDataURL(r.json.qrToken, { width: 220, margin: 1 });
-  msg.value = `Card issued for ${label}. Print this QR on the ID card. The token is shown only once.`;
-}
-async function issueAndPrint() {
-  printCards.value = [];
-  for (const studentId of printSelection.value) {
-    const stu = students.value.find((x) => x.id === studentId);
-    const r = await api(`/schools/${sid}/cards`, { method: "POST", body: { ownerType: "STUDENT", studentId } });
-    if (r.status === 201) {
-      printCards.value.push({
-        name: stu.fullName, adm: stu.admissionNo, cls: className(stu.classroomId), roll: stu.rollNo || "", photo: stu.photoUrl || "", 
-        qr: await QRCode.toDataURL(r.json.qrToken, { width: 200, margin: 1 }),
-      });
-    }
-  }
-  msg.value = printCards.value.length
-    ? `${printCards.value.length} card(s) ready below — use Print. Each QR is shown only at issuance.`
-    : "No cards issued (check selection).";
-}
-function printSheet() { window.print(); }
 async function revokeCard(id) {
   note(await api(`/schools/${sid}/cards/${id}/revoke`, { method: "POST", body: { reason: "from web" } }), "Card revoked.");
 }
-// NFC cards (Phase 74): the student's printed ID card can be an NFC card.
+// RFID cards (Phase 74/78): the student's printed ID card IS the RFID card.
 // The office types the card UID once; the gate reader then taps it for
 // entry/exit and parents get the in-app alert, exactly like a QR scan.
 const nfcStudentId = ref("");
@@ -316,16 +287,44 @@ async function linkNfc() {
   if (r.status === 201 || r.status === 200) {
     nfcMsg.value = r.json.alreadyLinked
       ? "This card is already linked to this student."
-      : `NFC card ••••${r.json.card.uidLast4} linked. Any older NFC card of this student is now replaced and will not work.`;
+      : `RFID card ••••${r.json.card.uidLast4} linked. It will sync to the gate machine automatically. Any older card of this student is now replaced and will not work.`;
     nfcUid.value = "";
     loadNfcCards();
   } else {
     nfcMsg.value = friendlyError(r.json?.error) || `Could not link the card (${r.json?.error || r.status}).`;
   }
 }
+const fpTeacherId = ref("");
+const fpPin = ref("");
+const fpCards = ref([]);
+const fpMsg = ref("");
+async function loadFpCards() {
+  fpCards.value = [];
+  if (!fpTeacherId.value) return;
+  const r = await api(`/schools/${sid}/teachers/${fpTeacherId.value}/cards`);
+  if (r.status === 200) fpCards.value = (r.json.cards || []).filter((c) => c.kind === "NFC");
+}
+async function saveFpPin() {
+  fpMsg.value = "";
+  const r = await api(`/schools/${sid}/staff-device-pin`, { method: "POST", body: { teacherProfileId: fpTeacherId.value, pin: fpPin.value } });
+  if (r.status === 201 || r.status === 200) {
+    fpMsg.value = r.json.alreadySet
+      ? "This PIN is already set for this teacher."
+      : `Fingerprint PIN ••••${r.json.card.uidLast4} set. Enrol this teacher's fingerprint on the gate machine under the same PIN — entry will be marked automatically.`;
+    fpPin.value = "";
+    loadFpCards();
+  } else {
+    fpMsg.value = friendlyError(r.json?.error) || `Could not set the PIN (${r.json?.error || r.status}). Use 8-10 digits, not used by anyone else.`;
+  }
+}
+async function revokeFp(id) {
+  await api(`/schools/${sid}/cards/${id}/revoke`, { method: "POST", body: { reason: "fingerprint PIN revoked from web" } });
+  fpMsg.value = "Fingerprint PIN revoked — this PIN will no longer mark entry.";
+  loadFpCards();
+}
 async function revokeNfc(id) {
   await api(`/schools/${sid}/cards/${id}/revoke`, { method: "POST", body: { reason: "nfc lost/revoked from web" } });
-  nfcMsg.value = "NFC card revoked — it will no longer work at the gate.";
+  nfcMsg.value = "RFID card revoked — it will no longer work at the gate machine.";
   loadNfcCards();
 }
 function className(id) {
@@ -383,14 +382,6 @@ const filteredTeachers = computed(() => {
     <h1 class="text-xl font-bold mb-3">Students & Staff</h1>
     <p v-if="msg" class="card mb-3 !py-2 text-sm">{{ msg }}</p>
 
-    <div v-if="qrDataUrl" class="card mb-4 flex items-center gap-4">
-      <img :src="qrDataUrl" alt="QR card" class="w-32 h-32" />
-      <div>
-        <div class="font-semibold">ID card QR — {{ qrFor }}</div>
-        <p class="text-sm text-slate-500">Print and stick/print on the student's existing ID card. If lost, revoke the old card and issue a new one.</p>
-        <button class="btn btn-ghost mt-2" @click="qrDataUrl = ''">Close</button>
-      </div>
-    </div>
 
     <div class="flex gap-2 mb-4">
       <button class="btn" :class="tab === 'students' ? 'btn-primary' : 'btn-ghost'" @click="tab = 'students'">Students & Parents<span v-if="!loading"> ({{ students.length }})</span></button>
@@ -460,7 +451,6 @@ const filteredTeachers = computed(() => {
       <div v-else-if="filteredStudents.length" class="grid sm:grid-cols-2 gap-3">
         <StudentCard v-for="s in stuPager.pageItems.value" :key="s.id" :student="s" :class-label="className(s.classroomId)">
           <template #actions>
-            <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="issueCard({ ownerType: 'STUDENT', studentId: s.id }, s.fullName)">Issue QR card</button>
             <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="startEdit(s)">Edit details</button>
             <button v-if="canManage" type="button" class="btn btn-ghost !py-1.5 text-xs !text-rose-600" @click="removeStudentRow(s)">Remove</button>
           </template>
@@ -471,36 +461,16 @@ const filteredTeachers = computed(() => {
         <Pager :page="stuPager.page.value" :total-pages="stuPager.totalPages.value" :from="stuPager.from.value" :to="stuPager.to.value" :total="stuPager.total.value" @update:page="stuPager.page.value = $event" />
       </div>
 
-      <div class="card mb-4 flex flex-wrap gap-2 items-center">
-        <span class="font-semibold text-sm">Bulk ID cards:</span>
-        <select v-model="printSelection" multiple class="input !w-64" size="4">
-          <option v-for="s in students" :key="s.id" :value="s.id">{{ s.fullName }} ({{ s.admissionNo }})</option>
-        </select>
-        <button type="button" class="btn btn-primary" @click="issueAndPrint">Issue & prepare print sheet</button>
-        <button v-if="printCards.length" type="button" class="btn btn-ghost" @click="printSheet">Print sheet</button>
-      </div>
-      <div v-if="printCards.length" id="print-sheet" class="card mb-4">
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-          <div v-for="c in printCards" :key="c.adm" class="id-card border-2 border-brand-600 rounded-xl p-3 text-center">
-            <div class="font-bold text-sm">{{ schoolName }}</div>
-            <img v-if="c.photo" :src="c.photo" class="w-16 h-16 rounded-full object-cover mx-auto mb-1 border" alt="Student photo" />
-            <img :src="c.qr" class="w-28 h-28 mx-auto" alt="QR" />
-            <div class="font-semibold">{{ c.name }}</div>
-            <div class="text-xs text-slate-500">Adm {{ c.adm }}<span v-if="c.roll"> · Roll {{ c.roll }}</span> · Class {{ c.cls }}</div>
-
-          </div>
-        </div>
-      </div>
       <div class="card mb-4">
-        <div class="font-semibold text-sm mb-1">📶 NFC cards — link a student's card</div>
-        <p class="text-sm text-slate-500 mb-2">The student's printed ID card can also be an NFC card. Type the card number (UID) once here — after that, the student just taps the card on the gate reader for entry &amp; exit, and parents get the alert in the app. Linking a new card replaces the student's old NFC card.</p>
+        <div class="font-semibold text-sm mb-1">🪪 RFID card — link a student's card (gate machine)</div>
+        <p class="text-sm text-slate-500 mb-2">The student's printed ID card is itself the RFID card. Type the number printed on the card once here — it syncs to the gate machine automatically. After that, the student just taps the card on the machine for entry &amp; exit, and parents get the alert in the app. Linking a new card replaces the student's old card.</p>
         <div class="flex flex-wrap gap-2 items-center">
           <select v-model="nfcStudentId" class="input !w-64" @change="loadNfcCards">
             <option value="">— Select student —</option>
             <option v-for="s in students" :key="s.id" :value="s.id">{{ s.fullName }} ({{ s.admissionNo }})</option>
           </select>
-          <input v-model="nfcUid" class="input !w-56" placeholder="Card UID e.g. 04A1B2C3D4" />
-          <button type="button" class="btn btn-primary" :disabled="!nfcStudentId || !nfcUid" @click="linkNfc">Link NFC card</button>
+          <input v-model="nfcUid" class="input !w-56" placeholder="Card number (printed on the card)" />
+          <button type="button" class="btn btn-primary" :disabled="!nfcStudentId || !nfcUid" @click="linkNfc">Link RFID card</button>
         </div>
         <p v-if="nfcMsg" class="text-sm mt-2">{{ nfcMsg }}</p>
         <div v-if="nfcStudentId && nfcCards.length" class="mt-2 space-y-1">
@@ -585,10 +555,31 @@ const filteredTeachers = computed(() => {
             <span v-if="!t.classAssignments?.length">No assignments yet</span>
           </div>
           <div class="text-sm text-brand-700" v-if="t.inchargeAssignments?.length">Incharge: {{ t.inchargeAssignments.map(a => className(a.classroomId)).join(", ") }}</div>
-          <button class="btn btn-ghost mt-3 !py-1.5" @click="issueCard({ ownerType: 'STAFF', teacherProfileId: t.id }, t.displayName)">Issue staff QR card</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove teacher</button>
           <a v-if="teacherWa(t)" :href="teacherWa(t)" target="_blank" rel="noopener" class="btn btn-ghost mt-3 !py-1.5 !text-emerald-600 ml-2">💬 WhatsApp</a>
         </div>
+      </div>
+
+      <div class="card mb-4 mt-4">
+        <div class="font-semibold text-sm mb-1">👆 Staff fingerprint — gate machine PIN</div>
+        <p class="text-sm text-slate-500 mb-2">Teachers &amp; staff enter by fingerprint on the gate machine. Set a PIN here for the teacher, then enrol their fingerprint <b>on the machine under the same PIN</b>. After that, every fingerprint entry/exit is marked automatically.</p>
+        <div class="flex flex-wrap gap-2 items-center">
+          <select v-model="fpTeacherId" class="input !w-64" @change="loadFpCards">
+            <option value="">— Select teacher / staff —</option>
+            <option v-for="t in teachers" :key="t.id" :value="t.id">{{ t.displayName }}</option>
+          </select>
+          <input v-model="fpPin" class="input !w-44" inputmode="numeric" maxlength="10" placeholder="PIN (8-10 digits)" />
+          <button type="button" class="btn btn-primary" :disabled="!fpTeacherId || !fpPin" @click="saveFpPin">Set PIN</button>
+        </div>
+        <p v-if="fpMsg" class="text-sm mt-2" :class="fpMsg.includes('set.') || fpMsg.includes('already') ? 'text-emerald-600' : 'text-rose-600'">{{ fpMsg }}</p>
+        <div v-if="fpTeacherId && fpCards.length" class="mt-2 space-y-1">
+          <div v-for="c in fpCards" :key="c.id" class="flex flex-wrap gap-2 items-center text-sm border rounded-lg px-3 py-2">
+            <span>👆 PIN ••••{{ c.uidLast4 }}</span>
+            <span class="badge" :class="c.status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'">{{ c.status }}</span>
+            <button v-if="c.status === 'ACTIVE'" type="button" class="btn btn-ghost !py-1 text-xs !text-rose-600 ml-auto" @click="revokeFp(c.id)">Revoke</button>
+          </div>
+        </div>
+        <p v-else-if="fpTeacherId" class="text-sm text-slate-400 mt-2">No fingerprint PIN set for this teacher yet.</p>
       </div>
 
       <!-- Phase 67: Staff & Parents ki logins — remove yahi se -->
