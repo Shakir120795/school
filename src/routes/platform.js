@@ -187,6 +187,8 @@ const DB_UPDATE_STATEMENTS = [
   ["CardCredential: device card number column (Phase 78)", `ALTER TABLE "CardCredential" ADD COLUMN IF NOT EXISTS "uidValue" TEXT`],
   ["DeviceCommand: table (Phase 78)", `CREATE TABLE IF NOT EXISTS "DeviceCommand" ("id" TEXT NOT NULL, "schoolId" TEXT NOT NULL, "deviceId" TEXT NOT NULL, "command" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT 'PENDING', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "sentAt" TIMESTAMP(3), "ackedAt" TIMESTAMP(3), CONSTRAINT "DeviceCommand_pkey" PRIMARY KEY ("id"), CONSTRAINT "DeviceCommand_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE CASCADE ON UPDATE CASCADE, CONSTRAINT "DeviceCommand_deviceId_fkey" FOREIGN KEY ("deviceId") REFERENCES "Device"("id") ON DELETE CASCADE ON UPDATE CASCADE)`],
   ["DeviceCommand: queue index (Phase 78)", `CREATE INDEX IF NOT EXISTS "DeviceCommand_schoolId_deviceId_status_idx" ON "DeviceCommand"("schoolId", "deviceId", "status")`],
+  ["DeviceCommand: numeric command number column (Phase 78c)", `ALTER TABLE "DeviceCommand" ADD COLUMN IF NOT EXISTS "cmdNo" SERIAL`],
+  ["DeviceCommand: numeric command number unique index (Phase 78c)", `CREATE UNIQUE INDEX IF NOT EXISTS "DeviceCommand_cmdNo_key" ON "DeviceCommand"("cmdNo")`],
 ];
 
 router.post("/platform/apply-db-updates", asyncRoute(async (req, res) => {

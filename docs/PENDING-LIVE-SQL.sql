@@ -129,3 +129,7 @@ ALTER TABLE "CardCredential" ADD COLUMN IF NOT EXISTS "uidLast4" TEXT;
 -- Phase 77: school kit — Books + Dress (Uniform) columns
 ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "booksIssued" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "dressIssued" BOOLEAN NOT NULL DEFAULT false;
+
+-- Phase 78c: numeric command ids for ADMS getrequest (ZKTeco parses C:{id} as integer; cuid ids are ignored)
+ALTER TABLE "DeviceCommand" ADD COLUMN IF NOT EXISTS "cmdNo" SERIAL;
+CREATE UNIQUE INDEX IF NOT EXISTS "DeviceCommand_cmdNo_key" ON "DeviceCommand"("cmdNo");

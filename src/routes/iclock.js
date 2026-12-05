@@ -5,7 +5,7 @@ import { normalizeNfcUid, nfcToken } from "../utils/security.js";
 import { processScan, resolveCard } from "../services/attendance.js";
 import { alertGuardiansForScan } from "../services/scanAlerts.js";
 import { localParts, dateOnly } from "../utils/time.js";
-import { deviceSerialReady, deviceCommandsReady } from "../utils/deviceCompat.js";
+import { deviceSerialReady, deviceCommandsReady, deviceCmdNoReady } from "../utils/deviceCompat.js";
 
 // Phase 78: ADMS / iclock server for gate machines (eSSL K30 Pro family —
 // ZKTeco push protocol). The locked design:
@@ -168,23 +168,27 @@ router.post("/iclock/cdata", async (req, res) => {
 });
 
 // --- App -> device commands ---
+// Phase 78c: the id after `C:` MUST be numeric — ZKTeco firmware parses it
+// as an integer and silently drops lines whose id is not a number, so the
+// cuid row id is never sent. Rows carry a numeric cmdNo (SERIAL, applied
+// via /platform/apply-db-updates). Until that column exists the queue is
+// left untouched (returning "OK" without marking SENT) so nothing is lost.
 router.get("/iclock/getrequest", async (req, res) => {
   const sn = req.query.SN || req.query.sn;
   const device = await deviceBySn(sn);
   res.type("text/plain");
-  if (!device || !(await deviceCommandsReady())) return res.send("OK");
+  if (!device || !(await deviceCommandsReady()) || !(await deviceCmdNoReady())) return res.send("OK");
   await touch(device.id);
-  const pending = await prisma.deviceCommand.findMany({
-    where: { schoolId: device.schoolId, deviceId: device.id, status: "PENDING" },
-    orderBy: { createdAt: "asc" },
-    take: 50,
-  });
+  const pending = await prisma.$queryRaw`
+    SELECT "id", "cmdNo", "command" FROM "DeviceCommand"
+    WHERE "schoolId" = ${device.schoolId} AND "deviceId" = ${device.id} AND "status" = 'PENDING'
+    ORDER BY "createdAt" ASC LIMIT 50`;
   if (!pending.length) return res.send("OK");
   await prisma.deviceCommand.updateMany({
     where: { id: { in: pending.map((c) => c.id) } },
     data: { status: "SENT", sentAt: new Date() },
   });
-  return res.send(pending.map((c) => `C:${c.id}:${c.command}`).join("\r\n"));
+  return res.send(pending.map((c) => `C:${c.cmdNo}:${c.command}`).join("\r\n"));
 });
 
 router.post("/iclock/devicecmd", async (req, res) => {
@@ -197,10 +201,17 @@ router.post("/iclock/devicecmd", async (req, res) => {
   const retMatch = body.match(/Return=(-?\d+)/);
   if (idMatch) {
     const ok = !retMatch || retMatch[1] === "0";
-    await prisma.deviceCommand.updateMany({
-      where: { id: idMatch[1], deviceId: device.id },
-      data: { status: ok ? "DONE" : "FAILED", ackedAt: new Date() },
-    });
+    const raw = idMatch[1];
+    if (/^\d+$/.test(raw) && (await deviceCmdNoReady())) {
+      // Phase 78c ack: numeric cmdNo (what getrequest sent).
+      await prisma.$executeRaw`UPDATE "DeviceCommand" SET "status" = ${ok ? "DONE" : "FAILED"}, "ackedAt" = NOW() WHERE "cmdNo" = ${parseInt(raw, 10)} AND "deviceId" = ${device.id}`;
+    } else {
+      // Legacy fallback: cuid row id (never sent since 78c).
+      await prisma.deviceCommand.updateMany({
+        where: { id: raw, deviceId: device.id },
+        data: { status: ok ? "DONE" : "FAILED", ackedAt: new Date() },
+      });
+    }
   }
   return res.send("OK");
 });

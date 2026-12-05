@@ -6,7 +6,7 @@ import { prisma } from "../db.js";
 // of 500ing: no serial column -> devices simply never match a school; no
 // uidValue column -> card numbers are not kept for device sync; no command
 // table -> sync queueing is a no-op.
-const cache = { serial: null, uidValue: null, commands: null };
+const cache = { serial: null, uidValue: null, commands: null, cmdNo: null };
 
 async function hasColumn(table, column) {
   try {
@@ -43,4 +43,13 @@ export async function cardUidValueReady() {
 export async function deviceCommandsReady() {
   if (cache.commands === null) cache.commands = await hasTable("DeviceCommand");
   return cache.commands;
+}
+
+// Phase 78c: ZKTeco parses the command id in `C:{id}:{command}` as an
+// integer; the cuid row id is ignored by the firmware, so commands carry a
+// numeric cmdNo (SERIAL) instead. Until that column lands, getrequest must
+// NOT consume the queue — pending commands stay PENDING.
+export async function deviceCmdNoReady() {
+  if (cache.cmdNo === null) cache.cmdNo = await hasColumn("DeviceCommand", "cmdNo");
+  return cache.cmdNo;
 }
