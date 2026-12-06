@@ -17,12 +17,25 @@ export function asciiName(name) {
     .slice(0, 24) || "USER";
 }
 
+// Live finding (7 Dec 2026, K30 Pro): the reader reports a card WITHOUT
+// leading zeros — printed 0008692732 reads back as 8692732 — and the
+// machine matches its stored CardNo literally, so a zero-padded CardNo
+// never verifies on the device. All-digit numbers therefore go to the
+// machine in no-leading-zero form, for PIN and CardNo alike, in upserts
+// and deletes, so the machine-side identity stays consistent. The app
+// keeps the printed form; ATTLOG taps still resolve server-side through
+// the scan engine's candidate forms (incl. zero-padded ones).
+export function devicePinForm(value) {
+  const v = String(value || "").trim();
+  return /^\d+$/.test(v) ? v.replace(/^0+(?=\d)/, "") : v;
+}
+
 export function userUpsertCommand({ pin, name, cardNo }) {
-  return `DATA USER PIN=${pin}\tName=${asciiName(name)}\tCardNo=${cardNo || ""}\tGrp=1\tPri=0`;
+  return `DATA USER PIN=${devicePinForm(pin)}\tName=${asciiName(name)}\tCardNo=${cardNo ? devicePinForm(cardNo) : ""}\tGrp=1\tPri=0`;
 }
 
 export function userDeleteCommand(pin) {
-  return `DATA DELETE USER PIN=${pin}`;
+  return `DATA DELETE USER PIN=${devicePinForm(pin)}`;
 }
 
 async function activeDevices(schoolId) {
