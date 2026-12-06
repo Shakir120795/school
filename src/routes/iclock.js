@@ -21,6 +21,12 @@ import { deviceSerialReady, deviceCommandsReady, deviceCmdNoReady } from "../uti
 const router = Router();
 router.use(express.text({ type: "*/*", limit: "1mb" }));
 
+// Live capture (7 Dec 2026, K30 Pro): the machine asks for
+// /iclock/cdata.aspx (PUSH dialect, options=all) — the plain paths were
+// only ever exercised by our own probes, so the device got 404s and the
+// server never saw it. Every route therefore answers BOTH spellings.
+const P = (p) => [p, `${p}.aspx`];
+
 async function deviceBySn(sn) {
   if (!sn || !(await deviceSerialReady())) return null;
   try {
@@ -132,7 +138,7 @@ async function processAttLog(device, body) {
 }
 
 // --- Device handshake + data push (GET = options request, POST = logs) ---
-router.get("/iclock/cdata", async (req, res) => {
+router.get(P("/iclock/cdata"), async (req, res) => {
   const sn = req.query.SN || req.query.sn;
   const device = await deviceBySn(sn);
   res.type("text/plain");
@@ -149,7 +155,7 @@ router.get("/iclock/cdata", async (req, res) => {
   return res.send("OK");
 });
 
-router.post("/iclock/cdata", async (req, res) => {
+router.post(P("/iclock/cdata"), async (req, res) => {
   const sn = req.query.SN || req.query.sn;
   const device = await deviceBySn(sn);
   res.type("text/plain");
@@ -173,7 +179,7 @@ router.post("/iclock/cdata", async (req, res) => {
 // cuid row id is never sent. Rows carry a numeric cmdNo (SERIAL, applied
 // via /platform/apply-db-updates). Until that column exists the queue is
 // left untouched (returning "OK" without marking SENT) so nothing is lost.
-router.get("/iclock/getrequest", async (req, res) => {
+router.get(P("/iclock/getrequest"), async (req, res) => {
   const sn = req.query.SN || req.query.sn;
   const device = await deviceBySn(sn);
   res.type("text/plain");
@@ -191,7 +197,7 @@ router.get("/iclock/getrequest", async (req, res) => {
   return res.send(pending.map((c) => `C:${c.cmdNo}:${c.command}`).join("\r\n"));
 });
 
-router.post("/iclock/devicecmd", async (req, res) => {
+router.post(P("/iclock/devicecmd"), async (req, res) => {
   const sn = req.query.SN || req.query.sn;
   const device = await deviceBySn(sn);
   res.type("text/plain");
@@ -216,7 +222,7 @@ router.post("/iclock/devicecmd", async (req, res) => {
   return res.send("OK");
 });
 
-router.get("/iclock/ping", async (req, res) => {
+router.get(P("/iclock/ping"), async (req, res) => {
   res.type("text/plain").send("OK");
 });
 
