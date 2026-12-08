@@ -145,16 +145,21 @@ router.get(P("/iclock/cdata"), async (req, res) => {
   if (!device) return res.send("OK");
   await touch(device.id);
   if (req.query.options) {
-    // TimeZone saga (live, 8 Dec 2026, K30 Pro fw 8.0.4.3): this firmware
-    // syncs its clock from the server as UTC + TimeZone in HOURS. With 11
-    // the display ran IST+5:30 and overwrote every manual clock set; 0 was
-    // ignored. 5.5 = IST in hours — if the firmware parses the int part
-    // only, the fallback is a server-side stamp correction.
+    // NO TimeZone field on purpose (live-proven 8 Dec 2026, K30 Pro fw
+    // 8.0.4.3): while connected, this firmware re-syncs its clock on the
+    // poll cycle to UTC + int(TimeZone) HOURS — the fraction is dropped,
+    // so no value can express IST (+5:30): 11 ran IST+5:30, 0 ran UTC,
+    // 5.5 ran UTC+5 (30 min slow), each overwriting any manual clock set
+    // within seconds; with the LAN cable out the clock never moved.
+    // Omitting the field is the last handshake lever: if the device then
+    // keeps the clock as set on-device, set it to IST once and it stays.
+    // If it still syncs (stored value), the fallback is TimeZone=5 plus a
+    // +30 min server-side correction of device stamps.
     return res.send(
       `GET OPTION FROM: ${sn}\r\n` +
       "Stamp=9999\r\nOpStamp=9999\r\nPhotoStamp=9999\r\n" +
       "ErrorDelay=30\r\nDelay=10\r\nTransTimes=00:00;23:59\r\nTransInterval=1\r\n" +
-      "TransFlag=1111100000\r\nTimeZone=5.5\r\nRealtime=1\r\nEncrypt=0\r\n"
+      "TransFlag=1111100000\r\nRealtime=1\r\nEncrypt=0\r\n"
     );
   }
   return res.send("OK");
