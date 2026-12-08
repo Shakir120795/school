@@ -98,6 +98,13 @@ async function autoDirection(schoolId, card, scannedAt, timezone) {
   return entered ? "EXIT" : "ENTRY";
 }
 
+// The gate machine's clock runs UTC+5 (see the handshake comment): IST is
+// UTC+5:30 and the firmware drops the half hour, so every stamp it sends
+// is 30 minutes behind true school-local time. Add the missing half hour
+// back before any attendance logic (entry/exit, late, flags, parent
+// alerts) sees the stamp.
+const DEVICE_STAMP_FIX_MS = 30 * 60 * 1000;
+
 async function processAttLog(device, body) {
   const school = await prisma.school.findUnique({ where: { id: device.schoolId }, select: { timezone: true } });
   const tz = school?.timezone || "Asia/Kolkata";
@@ -109,8 +116,9 @@ async function processAttLog(device, body) {
     const pin = f[0];
     const stamp = `${f[1]} ${f[2] || ""}`;
     const status = f[3];
-    const scannedAt = naiveLocalToUtc(stamp, tz);
-    if (!scannedAt) continue;
+    const naive = naiveLocalToUtc(stamp, tz);
+    if (!naive) continue;
+    const scannedAt = new Date(naive.getTime() + DEVICE_STAMP_FIX_MS);
     seen += 1;
     const { card, token } = await resolvePin(device.schoolId, pin);
     if (!card) continue;
@@ -145,21 +153,21 @@ router.get(P("/iclock/cdata"), async (req, res) => {
   if (!device) return res.send("OK");
   await touch(device.id);
   if (req.query.options) {
-    // NO TimeZone field on purpose (live-proven 8 Dec 2026, K30 Pro fw
-    // 8.0.4.3): while connected, this firmware re-syncs its clock on the
-    // poll cycle to UTC + int(TimeZone) HOURS — the fraction is dropped,
-    // so no value can express IST (+5:30): 11 ran IST+5:30, 0 ran UTC,
-    // 5.5 ran UTC+5 (30 min slow), each overwriting any manual clock set
-    // within seconds; with the LAN cable out the clock never moved.
-    // Omitting the field is the last handshake lever: if the device then
-    // keeps the clock as set on-device, set it to IST once and it stays.
-    // If it still syncs (stored value), the fallback is TimeZone=5 plus a
-    // +30 min server-side correction of device stamps.
+    // TimeZone=5 + DEVICE_STAMP_FIX_MS is the settled clock design
+    // (live-proven 8 Dec 2026, K30 Pro fw 8.0.4.3): while connected, this
+    // firmware re-syncs its clock on the poll cycle to UTC + int(TimeZone)
+    // HOURS — the fraction is dropped, so no value can express IST
+    // (+5:30): 11 ran IST+5:30, 0 ran UTC, 5.5 ran UTC+5, and omitting the
+    // field changed nothing (the stored value kept applying). Every
+    // manual clock set was overwritten within seconds; with the LAN cable
+    // out the clock never moved. So the device is left at UTC+5 and the
+    // server adds the missing half hour to every stamp it sends. The
+    // device's own screen stays 30 minutes slow — a firmware limit.
     return res.send(
       `GET OPTION FROM: ${sn}\r\n` +
       "Stamp=9999\r\nOpStamp=9999\r\nPhotoStamp=9999\r\n" +
       "ErrorDelay=30\r\nDelay=10\r\nTransTimes=00:00;23:59\r\nTransInterval=1\r\n" +
-      "TransFlag=1111100000\r\nRealtime=1\r\nEncrypt=0\r\n"
+      "TransFlag=1111100000\r\nTimeZone=5\r\nRealtime=1\r\nEncrypt=0\r\n"
     );
   }
   return res.send("OK");
