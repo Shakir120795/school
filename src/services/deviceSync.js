@@ -30,8 +30,13 @@ export function devicePinForm(value) {
   return /^\d+$/.test(v) ? v.replace(/^0+(?=\d)/, "") : v;
 }
 
+// Command shape proven LIVE on the K30 Pro (8 Dec 2026): this firmware
+// silently DROPS the CardNo= field — users arrived with an empty Card
+// Number and every tap failed — while Card= lands and verifies on tap
+// (a queued TEST user with Passwd=/Card=<decimal>/TZ= verified against
+// the real card). The field set below mirrors that proven command.
 export function userUpsertCommand({ pin, name, cardNo }) {
-  return `DATA USER PIN=${devicePinForm(pin)}\tName=${asciiName(name)}\tCardNo=${cardNo ? devicePinForm(cardNo) : ""}\tGrp=1\tPri=0`;
+  return `DATA USER PIN=${devicePinForm(pin)}\tName=${asciiName(name)}\tPasswd=\tCard=${cardNo ? devicePinForm(cardNo) : ""}\tGrp=1\tTZ=`;
 }
 
 export function userDeleteCommand(pin) {
