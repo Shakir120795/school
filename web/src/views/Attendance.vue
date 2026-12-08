@@ -1,8 +1,6 @@
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { api, session, myRole, currentUser, fmtDate, friendlyError } from "../api.js";
-import { usePager } from "../composables/usePager.js";
-import Pager from "../components/Pager.vue";
 
 const sid = session.schoolId;
 const role = myRole();
@@ -27,9 +25,12 @@ const summary = computed(() => {
     flagged: list.filter((r) => r.reviewFlag).length,
   };
 });
-// Students register: class filter + name/admission search + 25/page
-// pagination (read-only list — the summary cards above always count
-// the FULL day, never just the visible page).
+// Students register: class filter + name/admission search, arranged
+// CLASS-WISE (Phase 80, shakir's ask): classes in natural order
+// (1-A, 1-B, 2-A … 10-A), students A–Z inside each class, a header row
+// per class and the class on every row — so the whole school reads like
+// a paper register without touching the class filter. The summary cards
+// above always count the FULL day.
 const attQuery = ref("");
 const visibleRows = computed(() => {
   let list = rows.value;
@@ -38,8 +39,36 @@ const visibleRows = computed(() => {
   if (q) list = list.filter((r) => `${r.student?.fullName || ""} ${r.student?.admissionNo || ""}`.toLowerCase().includes(q));
   return list;
 });
-const attPager = usePager(visibleRows, 25);
-watch([attQuery, classFilter, date, tab], () => attPager.reset());
+const groupedRows = computed(() => {
+  const sortedClasses = [...classes.value].sort((a, b) => {
+    const na = parseInt(a.name, 10);
+    const nb = parseInt(b.name, 10);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+    if (!Number.isNaN(na) && Number.isNaN(nb)) return -1;
+    if (Number.isNaN(na) && !Number.isNaN(nb)) return 1;
+    const byName = String(a.name).localeCompare(String(b.name));
+    if (byName) return byName;
+    return String(a.section || "").localeCompare(String(b.section || ""));
+  });
+  const rank = new Map(sortedClasses.map((c, i) => [c.id, i]));
+  const labelOf = (cid) => {
+    const c = classes.value.find((x) => x.id === cid);
+    return c ? `${c.name}${c.section ? `-${c.section}` : ""}` : "";
+  };
+  const byClass = new Map();
+  for (const r of visibleRows.value) {
+    const cid = r.student?.classroomId || "";
+    if (!byClass.has(cid)) byClass.set(cid, []);
+    byClass.get(cid).push(r);
+  }
+  return [...byClass.entries()]
+    .map(([cid, list]) => ({
+      cid,
+      label: labelOf(cid),
+      rows: [...list].sort((a, b) => (a.student?.fullName || "").localeCompare(b.student?.fullName || "")),
+    }))
+    .sort((a, b) => (rank.get(a.cid) ?? 9999) - (rank.get(b.cid) ?? 9999));
+});
 
 async function load() {
   loading.value = true;
@@ -177,20 +206,22 @@ function monthLabel(m) {
       <table class="w-full text-sm mtable">
         <thead><tr class="text-left text-slate-500 border-b"><th class="p-3">Student</th><th class="p-3">Status</th><th class="p-3">Entry</th><th class="p-3">Exit</th><th class="p-3">Flags</th></tr></thead>
         <tbody>
-          <tr v-for="r in attPager.pageItems.value" :key="r.id || r.studentId" class="border-b last:border-0">
-            <td class="p-3 font-medium">{{ r.student?.fullName }} <span class="text-slate-400">({{ r.student?.admissionNo }})</span></td>
-            <td class="p-3"><span class="badge" :class="statusBadge(r.status)">{{ statusLabel(r.status) }}</span></td>
-            <td class="p-3">{{ fmt(r.entryAt) }}</td><td class="p-3">{{ fmt(r.exitAt) }}</td>
-            <td class="p-3 text-amber-600">{{ r.reviewFlag || "" }}</td>
-          </tr>
+          <template v-for="g in groupedRows" :key="g.cid || 'noclass'">
+            <tr class="bg-slate-50 border-b">
+              <td colspan="5" class="p-3 font-bold text-slate-700">Class {{ g.label || "— (no class)" }}<span class="text-slate-400 font-medium text-xs ml-2">{{ g.rows.length }} students · {{ g.rows.filter((x) => x.status === "PRESENT").length }} present · {{ g.rows.filter((x) => x.status === "LATE").length }} late</span></td>
+            </tr>
+            <tr v-for="r in g.rows" :key="r.id || r.studentId" class="border-b last:border-0">
+              <td class="p-3 font-medium">{{ r.student?.fullName }} <span class="text-slate-400">({{ r.student?.admissionNo }})</span><span v-if="g.label" class="chip bg-sky-50 text-sky-700 text-xs ml-1.5">{{ g.label }}</span></td>
+              <td class="p-3"><span class="badge" :class="statusBadge(r.status)">{{ statusLabel(r.status) }}</span></td>
+              <td class="p-3">{{ fmt(r.entryAt) }}</td><td class="p-3">{{ fmt(r.exitAt) }}</td>
+              <td class="p-3 text-amber-600">{{ r.reviewFlag || "" }}</td>
+            </tr>
+          </template>
           <tr v-if="loading"><td class="p-3 text-slate-500 animate-pulse" colspan="5">Loading attendance…</td></tr>
           <tr v-else-if="!rows.length"><td class="p-3 text-slate-500" colspan="5">No students in this school yet.</td></tr>
           <tr v-else-if="!visibleRows.length"><td class="p-3 text-slate-500" colspan="5">No students match your search or class filter.</td></tr>
         </tbody>
       </table>
-      <div v-if="!loading" class="px-3 pb-3">
-        <Pager :page="attPager.page.value" :total-pages="attPager.totalPages.value" :from="attPager.from.value" :to="attPager.to.value" :total="attPager.total.value" @update:page="attPager.page.value = $event" />
-      </div>
     </div>
 
     <div v-if="tab === 'staff'" class="card !p-0 overflow-x-auto">
