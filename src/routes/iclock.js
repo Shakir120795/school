@@ -24,12 +24,14 @@ router.use(express.text({ type: "*/*", limit: "1mb" }));
 // The gate machine's clock runs 30 minutes behind IST (see the handshake
 // comment): the firmware syncs to UTC + int(TimeZone) hours and drops the
 // half hour. DEVICE_STAMP_FIX_MS is that missing half hour.
-// Phase 81: we also send it in the Date header of every device response —
-// the header is where the machine reads "UTC" from, so a +30 min Date
-// makes the machine itself land exactly on IST (TimeZone=5 + 5:30 = the
-// real offset). While this is being proven live, the stamp correction in
-// processAttLog stays; once the display shows IST, the correction comes
-// out and stamps need no fixing at all.
+// Phase 81 (PROVEN LIVE 8 Dec 2026 — the machine's display matched the
+// phone's IST to the minute): we send it in the Date header of every
+// device response — the header is where the machine reads "UTC" from, so
+// a +30 min Date makes the machine itself land exactly on IST
+// (TimeZone=5 + the shifted half hour = the real +5:30). Display AND
+// stamps are true IST; no stamp correction anywhere. The machine
+// re-syncs itself on every poll, so its clock can never drift or need
+// setting again — this lives in the code and survives every deploy.
 const DEVICE_STAMP_FIX_MS = 30 * 60 * 1000;
 router.use((req, res, next) => {
   res.sendDate = false;
@@ -114,10 +116,8 @@ async function autoDirection(schoolId, card, scannedAt, timezone) {
   return entered ? "EXIT" : "ENTRY";
 }
 
-// Interim stamp correction (see the Date-header note at the top): while
-// the machine still runs 30 minutes slow, add the missing half hour back
-// before any attendance logic (entry/exit, late, flags, parent alerts)
-// sees the stamp. Removed once the Date trick is proven on the display.
+// Stamps arrive as true school-local time since Phase 81 (the machine's
+// own clock is IST now) — they are used exactly as sent.
 async function processAttLog(device, body) {
   const school = await prisma.school.findUnique({ where: { id: device.schoolId }, select: { timezone: true } });
   const tz = school?.timezone || "Asia/Kolkata";
@@ -129,9 +129,8 @@ async function processAttLog(device, body) {
     const pin = f[0];
     const stamp = `${f[1]} ${f[2] || ""}`;
     const status = f[3];
-    const naive = naiveLocalToUtc(stamp, tz);
-    if (!naive) continue;
-    const scannedAt = new Date(naive.getTime() + DEVICE_STAMP_FIX_MS);
+    const scannedAt = naiveLocalToUtc(stamp, tz);
+    if (!scannedAt) continue;
     seen += 1;
     const { card, token } = await resolvePin(device.schoolId, pin);
     if (!card) continue;
@@ -166,16 +165,15 @@ router.get(P("/iclock/cdata"), async (req, res) => {
   if (!device) return res.send("OK");
   await touch(device.id);
   if (req.query.options) {
-    // TimeZone=5 + DEVICE_STAMP_FIX_MS is the settled clock design
-    // (live-proven 8 Dec 2026, K30 Pro fw 8.0.4.3): while connected, this
-    // firmware re-syncs its clock on the poll cycle to UTC + int(TimeZone)
-    // HOURS — the fraction is dropped, so no value can express IST
-    // (+5:30): 11 ran IST+5:30, 0 ran UTC, 5.5 ran UTC+5, and omitting the
-    // field changed nothing (the stored value kept applying). Every
-    // manual clock set was overwritten within seconds; with the LAN cable
-    // out the clock never moved. So the device is left at UTC+5 and the
-    // server adds the missing half hour to every stamp it sends. The
-    // device's own screen stays 30 minutes slow — a firmware limit.
+    // Clock design (live-proven 8 Dec 2026, K30 Pro fw 8.0.4.3): while
+    // connected, this firmware re-syncs its clock on the poll cycle to
+    // UTC + int(TimeZone) HOURS — the fraction is dropped, so no value
+    // can express IST (+5:30): 11 ran IST+5:30, 0 ran UTC, 5.5 ran UTC+5,
+    // and omitting the field changed nothing (the stored value kept
+    // applying). Every manual clock set was overwritten within seconds;
+    // with the LAN cable out the clock never moved. The way out is the
+    // Date header (see the top of this file): TimeZone=5 plus a +30 min
+    // Date puts the machine itself exactly on IST.
     return res.send(
       `GET OPTION FROM: ${sn}\r\n` +
       "Stamp=9999\r\nOpStamp=9999\r\nPhotoStamp=9999\r\n" +
