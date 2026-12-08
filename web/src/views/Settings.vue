@@ -39,6 +39,25 @@ async function load() {
   policies.value = p.json.policies || [];
   students.value = stu.json.students || [];
   teachers.value = tea.json.teachers || [];
+  fillPolicyForm();
+}
+
+// The policy form must show the school's CURRENT active policy for the
+// chosen scope — earlier it always opened on hardcoded defaults, so the
+// admin never saw (and could not edit) the times actually in force.
+function fillPolicyForm() {
+  const active = policies.value.find((p) => p.isActive && p.appliesTo === policy.value.appliesTo);
+  if (!active) return;
+  policy.value = {
+    appliesTo: active.appliesTo,
+    entryStart: active.entryStart,
+    entryEnd: active.entryEnd,
+    lateAfter: active.lateAfter,
+    exitStart: active.exitStart || "13:30",
+    exitEnd: active.exitEnd || "14:30",
+    workingWeekdays: active.workingWeekdays?.length ? active.workingWeekdays : [1, 2, 3, 4, 5, 6],
+    graceMinutes: active.graceMinutes || 0,
+  };
 }
 
 // Phase 36: har class ki puri tasveer — section, kitne students,
@@ -191,16 +210,16 @@ async function onLogoFile(e) {
       </div>
     </div>
 
-    <form class="card grid md:grid-cols-7 gap-3 mb-4" @submit.prevent="savePolicy">
-      <div class="md:col-span-7 font-semibold">Attendance policy (school-local times)</div>
-      <select v-model="policy.appliesTo" class="input"><option>STUDENT</option><option>STAFF</option></select>
+    <form class="card grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4" @submit.prevent="savePolicy">
+      <div class="sm:col-span-2 lg:col-span-3 font-semibold">Attendance policy (school-local times)</div>
+      <select v-model="policy.appliesTo" class="input" @change="fillPolicyForm"><option>STUDENT</option><option>STAFF</option></select>
       <div><label class="label">Entry start</label><input v-model="policy.entryStart" type="time" class="input" /></div>
       <div><label class="label">Entry end</label><input v-model="policy.entryEnd" type="time" class="input" /></div>
       <div><label class="label">Late after</label><input v-model="policy.lateAfter" type="time" class="input" /></div>
       <div><label class="label">Exit start</label><input v-model="policy.exitStart" type="time" class="input" /></div>
       <div><label class="label">Exit end</label><input v-model="policy.exitEnd" type="time" class="input" /></div>
       <div class="flex items-end"><button class="btn btn-primary w-full">Save policy</button></div>
-      <div class="md:col-span-7 text-xs text-slate-400">
+      <div class="sm:col-span-2 lg:col-span-3 text-xs text-slate-400">
         Active now: <span v-for="p in policies.filter(x => x.isActive)" :key="p.id" class="mr-3">{{ p.appliesTo }} {{ p.entryStart }}–{{ p.entryEnd }}, late after {{ p.lateAfter }}</span>
       </div>
     </form>
