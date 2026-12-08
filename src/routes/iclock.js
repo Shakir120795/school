@@ -145,11 +145,15 @@ router.get(P("/iclock/cdata"), async (req, res) => {
   if (!device) return res.send("OK");
   await touch(device.id);
   if (req.query.options) {
+    // TimeZone=0 on purpose: with 11 this K30's display ran IST+5:30 and
+    // re-shifted after every manual clock set (live, 8 Dec 2026). The
+    // machine keeps the clock as set on-device; 0 stops the handshake
+    // from shifting it.
     return res.send(
       `GET OPTION FROM: ${sn}\r\n` +
       "Stamp=9999\r\nOpStamp=9999\r\nPhotoStamp=9999\r\n" +
       "ErrorDelay=30\r\nDelay=10\r\nTransTimes=00:00;23:59\r\nTransInterval=1\r\n" +
-      "TransFlag=1111100000\r\nTimeZone=11\r\nRealtime=1\r\nEncrypt=0\r\n"
+      "TransFlag=1111100000\r\nTimeZone=0\r\nRealtime=1\r\nEncrypt=0\r\n"
     );
   }
   return res.send("OK");
