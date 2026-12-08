@@ -21,6 +21,22 @@ import { deviceSerialReady, deviceCommandsReady, deviceCmdNoReady } from "../uti
 const router = Router();
 router.use(express.text({ type: "*/*", limit: "1mb" }));
 
+// The gate machine's clock runs 30 minutes behind IST (see the handshake
+// comment): the firmware syncs to UTC + int(TimeZone) hours and drops the
+// half hour. DEVICE_STAMP_FIX_MS is that missing half hour.
+// Phase 81: we also send it in the Date header of every device response —
+// the header is where the machine reads "UTC" from, so a +30 min Date
+// makes the machine itself land exactly on IST (TimeZone=5 + 5:30 = the
+// real offset). While this is being proven live, the stamp correction in
+// processAttLog stays; once the display shows IST, the correction comes
+// out and stamps need no fixing at all.
+const DEVICE_STAMP_FIX_MS = 30 * 60 * 1000;
+router.use((req, res, next) => {
+  res.sendDate = false;
+  res.setHeader("Date", new Date(Date.now() + DEVICE_STAMP_FIX_MS).toUTCString());
+  next();
+});
+
 // Live capture (7 Dec 2026, K30 Pro): the machine asks for
 // /iclock/cdata.aspx (PUSH dialect, options=all) — the plain paths were
 // only ever exercised by our own probes, so the device got 404s and the
@@ -98,13 +114,10 @@ async function autoDirection(schoolId, card, scannedAt, timezone) {
   return entered ? "EXIT" : "ENTRY";
 }
 
-// The gate machine's clock runs UTC+5 (see the handshake comment): IST is
-// UTC+5:30 and the firmware drops the half hour, so every stamp it sends
-// is 30 minutes behind true school-local time. Add the missing half hour
-// back before any attendance logic (entry/exit, late, flags, parent
-// alerts) sees the stamp.
-const DEVICE_STAMP_FIX_MS = 30 * 60 * 1000;
-
+// Interim stamp correction (see the Date-header note at the top): while
+// the machine still runs 30 minutes slow, add the missing half hour back
+// before any attendance logic (entry/exit, late, flags, parent alerts)
+// sees the stamp. Removed once the Date trick is proven on the display.
 async function processAttLog(device, body) {
   const school = await prisma.school.findUnique({ where: { id: device.schoolId }, select: { timezone: true } });
   const tz = school?.timezone || "Asia/Kolkata";
