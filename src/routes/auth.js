@@ -11,6 +11,7 @@ import {
   generateBackupCodes, hashBackupCode,
 } from "../services/totp.js";
 import { totpTableReady, enabledTotpFor } from "../utils/totpCompat.js";
+import { otpProviderReady } from "../services/otp.js";
 
 // Brute-force guard: 10 login attempts per minute per IP+email.
 const loginLimiter = rateLimit({
@@ -54,7 +55,7 @@ export function publicUser(u) {
 
 // Shared tail of every password/OTP/TOTP login: session + memberships
 // in the exact shape the web account book expects.
-async function finishLogin(req, res, user) {
+export async function finishLogin(req, res, user) {
   const [refreshToken, memberships] = await Promise.all([
     issueSession(req, user),
     prisma.schoolMembership.findMany({
@@ -250,8 +251,13 @@ router.post(
 // Public client config: which parent login the app should show.
 // PARENT_AUTH_MODE=otp re-enables the mobile-OTP parent login
 // (Phase 9 flow); anything else = school-issued ID + password.
+// Phase 83: teacherOtp tab true jab MSG91 asal me ready ho —
+// teacher login page tabhi OTP wala option dikhata hai.
 router.get("/config", (req, res) => {
-  return res.json({ parentAuthMode: process.env.PARENT_AUTH_MODE === "otp" ? "otp" : "password" });
+  return res.json({
+    parentAuthMode: process.env.PARENT_AUTH_MODE === "otp" ? "otp" : "password",
+    teacherOtp: otpProviderReady(),
+  });
 });
 
 router.post(

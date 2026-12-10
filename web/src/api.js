@@ -276,6 +276,13 @@ export async function loginWithOtp(phone, code) {
   return r;
 }
 
+// Phase 83: teacher mobile-OTP login (MSG91 ready hone par).
+export async function loginWithTeacherOtp(phone, code) {
+  const r = await raw("/auth/teacher-otp/verify", { method: "POST", body: { phone, code }, school: false });
+  if (r.status === 200 && r.json.accessToken) session.establish(r.json);
+  return r;
+}
+
 // Phase 61 (audit UX): server ke raw error CODE (ADMISSION_NO_TAKEN
 // jaise) user ko kabhi na dikhen — jahan code ka saaf matlab hai
 // wahan aam bhasha, warna khali string (caller apna fallback de).

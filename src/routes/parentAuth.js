@@ -11,7 +11,7 @@ import { config } from "../config.js";
 import { signAccessToken } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { rateLimit } from "../middleware/rateLimit.js";
-import { requestOtp, verifyOtp, provider } from "../services/otp.js";
+import { requestOtp, verifyOtp, otpProviderReady } from "../services/otp.js";
 
 const router = Router();
 
@@ -31,8 +31,9 @@ const otpLimiter = rateLimit({
 // Twilio) sendOtp() me plug hoga aur OTP_PROVIDER uska naam
 // hoga, ye endpoints khud khul jayenge.
 function otpRouteEnabled(req, res, next) {
-  const p = provider();
-  if (p === "demo" || p === "log" || p === "test") {
+  // Phase 83: MSG91 plug ho gaya — endpoints tabhi khulte hain jab
+  // OTP_PROVIDER=msg91 AUR keys env me hon (otpProviderReady).
+  if (!otpProviderReady()) {
     return res.status(503).json({ error: "OTP_NOT_AVAILABLE" });
   }
   return next();
@@ -81,6 +82,7 @@ router.post(
     if (missing) return res.status(400).json({ error: "MISSING_FIELDS", missing });
     const r = await requestOtp(req.body.phone);
     if (r.error === "INVALID_PHONE") return res.status(400).json({ error: r.error });
+    if (r.error === "SMS_FAILED" || r.error === "SMS_NOT_CONFIGURED") return res.status(502).json({ error: r.error });
     if (r.error) return res.status(429).json({ error: r.error });
     // Generic 202: same response whether or not the number is
     // whitelisted. `demoCode` is present ONLY with OTP_PROVIDER=demo.

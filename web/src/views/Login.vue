@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { login, loginWithOtp, loginWithTotp, api, myRole, myMemberships, currentUser, session, friendlyError } from "../api.js";
+import { login, loginWithOtp, loginWithTeacherOtp, loginWithTotp, api, myRole, myMemberships, currentUser, session, friendlyError } from "../api.js";
 import { t, lang, setLang, availableLangs } from "../i18n.js";
 import { installState, promptInstall } from "../install.js";
 import { flavorAllowsLogin } from "../flavor.js";
@@ -72,6 +72,9 @@ const notice = ref("");
 // "otp" = mobile number + OTP (the original Phase 9 flow, kept intact
 // and re-enabled any time by flipping that one server setting).
 const parentMode = ref("password");
+// Phase 83: teacher OTP option sirf tab jab server par MSG91 ready ho.
+const teacherOtpAvailable = ref(false);
+const teacherMode = ref("password"); // "password" | "otp"
 onMounted(async () => {
   // Phase 46: is tab ki ID ka apna page hai (ya chooser hai) to
   // form dikhane ki jagah seedha dashboard bhej do.
@@ -82,6 +85,7 @@ onMounted(async () => {
   }
   const r = await api("/auth/config", { school: false }).catch(() => null);
   if (r && r.status === 200 && r.json.parentAuthMode) parentMode.value = r.json.parentAuthMode;
+  if (r && r.status === 200) teacherOtpAvailable.value = !!r.json.teacherOtp;
 });
 
 // Phase 46: har login page ke neeche dusre logins ka saaf
@@ -135,6 +139,34 @@ async function verifyOtp() {
     return;
   }
   router.push("/parent");
+}
+
+// Phase 83: teacher OTP — parent wale hi phone/code state, alag endpoints.
+async function sendTeacherOtp() {
+  busy.value = true; error.value = ""; notice.value = "";
+  pendingSnapshot = snapshotSession();
+  const r = await api("/auth/teacher-otp/request", { method: "POST", body: { phone: phone.value.trim() }, school: false }).catch(() => null);
+  busy.value = false;
+  if (!r) { error.value = "Network error. Try again."; return; }
+  if (r.status === 202) {
+    otpSent.value = true;
+    notice.value = "If this number is registered as a teacher with your school, an OTP has been sent. It is valid for 5 minutes.";
+  } else if (r.status === 429) error.value = "Too many attempts. Wait a bit and try again.";
+  else error.value = r.json.error === "INVALID_PHONE" ? "Enter a valid 10-digit mobile number." : "Could not send OTP. Use email & password instead.";
+}
+
+async function verifyTeacherOtp() {
+  busy.value = true; error.value = "";
+  const r = await loginWithTeacherOtp(phone.value.trim(), code.value.trim());
+  busy.value = false;
+  if (r.status !== 200) {
+    error.value = r.json.error === "OTP_INVALID" ? "Wrong OTP. Check and try again."
+      : r.json.error === "OTP_EXPIRED_OR_MISSING" ? "OTP expired. Tap Resend."
+      : r.json.error === "NOT_WHITELISTED" ? "This number is not registered as a teacher. Ask the school office to add your mobile number."
+      : `Login failed (${r.json.error || r.status})`;
+    return;
+  }
+  finishLogin(pendingSnapshot);
 }
 
 // Phase 82: 2FA wala dusra kadam — password sahi, ab authenticator
@@ -271,6 +303,23 @@ function finishLogin(old) {
         </form>
       </template>
 
+      <!-- TEACHER OTP (Phase 83, MSG91 ready hone par) -->
+      <form v-else-if="!needsTotp && variant === 'teacher' && teacherMode === 'otp'" @submit.prevent="otpSent ? verifyTeacherOtp() : sendTeacherOtp()">
+        <div class="text-lg font-bold mb-1">{{ pageTitle }}</div>
+        <p class="text-sm text-slate-500 mb-4">Use the mobile number given to your school office. No password needed — we send an OTP.</p>
+        <label class="label">Mobile number</label>
+        <input v-model="phone" type="tel" inputmode="numeric" maxlength="13" required class="input mb-3 !text-lg tracking-wide" placeholder="10-digit mobile number" :disabled="otpSent" />
+        <template v-if="otpSent">
+          <label class="label">Enter OTP</label>
+          <input v-model="code" type="text" inputmode="numeric" maxlength="6" required class="input mb-2 !text-2xl !tracking-[0.4em] text-center font-bold" placeholder="••••••" />
+        </template>
+        <p v-if="notice" class="text-sm text-brand-700 mb-3">{{ notice }}</p>
+        <p v-if="error" class="text-sm text-red-600 mb-3">{{ error }}</p>
+        <button class="btn btn-primary w-full !py-3 !text-base" :disabled="busy">{{ busy ? "Please wait…" : otpSent ? "Verify & Login" : "Send OTP" }}</button>
+        <button v-if="otpSent" type="button" class="w-full text-sm text-slate-500 mt-3 underline" @click="otpSent = false; code = ''">Change number / Resend</button>
+        <button type="button" class="w-full text-sm text-slate-500 mt-3 underline" @click="teacherMode = 'password'; otpSent = false; code = ''; error = ''; notice = ''">Use email & password instead</button>
+      </form>
+
       <!-- TEACHER / SCHOOL / ADMIN -->
       <form v-else-if="!needsTotp && locked" @submit.prevent="submit">
         <div class="text-lg font-bold mb-1">{{ pageTitle }}</div>
@@ -281,6 +330,7 @@ function finishLogin(old) {
         <input v-model="password" type="password" required class="input mb-4" placeholder="••••••••" />
         <p v-if="error" class="text-sm text-red-600 mb-3">{{ error }}</p>
         <button class="btn btn-primary w-full !py-3 !text-base" :disabled="busy">{{ busy ? "Signing in…" : "Sign in" }}</button>
+        <button v-if="variant === 'teacher' && teacherOtpAvailable" type="button" class="w-full text-sm text-brand-700 font-semibold mt-3 underline" @click="teacherMode = 'otp'; error = ''">📱 Login with mobile OTP instead</button>
         <p class="text-xs text-slate-400 mt-3 text-center">{{ t("login.forgot") }}</p>
       </form>
 
