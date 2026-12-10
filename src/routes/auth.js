@@ -1,10 +1,16 @@
 import { Router } from "express";
+import jwt from "jsonwebtoken";
 import { prisma } from "../db.js";
 import { config } from "../config.js";
 import { hashPassword, verifyPassword, randomToken, hashToken } from "../utils/security.js";
 import { signAccessToken, requireAuth } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { rateLimit } from "../middleware/rateLimit.js";
+import {
+  generateTotpSecret, verifyTotp, otpauthUrl,
+  generateBackupCodes, hashBackupCode,
+} from "../services/totp.js";
+import { totpTableReady, enabledTotpFor } from "../utils/totpCompat.js";
 
 // Brute-force guard: 10 login attempts per minute per IP+email.
 const loginLimiter = rateLimit({
@@ -44,6 +50,24 @@ export async function issueSession(req, user) {
 
 export function publicUser(u) {
   return { id: u.id, email: u.email, phone: u.phone, fullName: u.fullName, isPlatformAdmin: u.isPlatformAdmin };
+}
+
+// Shared tail of every password/OTP/TOTP login: session + memberships
+// in the exact shape the web account book expects.
+async function finishLogin(req, res, user) {
+  const [refreshToken, memberships] = await Promise.all([
+    issueSession(req, user),
+    prisma.schoolMembership.findMany({
+      where: { userId: user.id, status: "ACTIVE" },
+      select: { id: true, schoolId: true, role: true },
+    }),
+  ]);
+  return res.json({
+    accessToken: signAccessToken(user),
+    refreshToken,
+    user: publicUser(user),
+    memberships,
+  });
 }
 
 // First platform admin bootstrap + regular user creation happen through
@@ -95,27 +119,131 @@ router.post(
     if (!user || !user.isActive || !(await verifyPassword(req.body.password, user.passwordHash || ""))) {
       return res.status(401).json({ error: "INVALID_CREDENTIALS" });
     }
-    // Session row + memberships are independent once the password
-    // checks out — run them together instead of two sequential
-    // round-trips (Phase 23 perf: every serial query costs a full
-    // pooler round-trip at login).
-    const [refreshToken, memberships] = await Promise.all([
-      issueSession(req, user),
-      prisma.schoolMembership.findMany({
-        where: { userId: user.id, status: "ACTIVE" },
-        // Phase 53 fix: id bhi bhejo — client ko apni membership
-        // id chahiye (teacher apna profile pehchanne ke liye);
-        // bina id ke Dashboard ka My classes card aur Homework
-        // ke subject-scope dono chup-chaap fail ho rahe the.
-        select: { id: true, schoolId: true, role: true },
-      }),
-    ]);
+    // Phase 82: 2FA on hai to password ke baad authenticator code
+    // bhi chahiye — session abhi NAHI banta. totpToken 5-minute ka
+    // hai aur sirf /login/totp par chalta hai (purpose claim).
+    const totp = await enabledTotpFor(user.id);
+    if (totp) {
+      const totpToken = jwt.sign({ sub: user.id, purpose: "totp" }, config.jwtSecret, { expiresIn: 300 });
+      return res.json({ requiresTotp: true, totpToken });
+    }
+    return finishLogin(req, res, user);
+  })
+);
+
+// Phase 82: dusra kadam — authenticator code ya backup code.
+const totpLimiter = rateLimit({
+  name: "login-totp",
+  limit: 10,
+  windowMs: 60_000,
+  keyFn: (req) => `${req.ip}:totp`,
+});
+
+router.post(
+  "/login/totp",
+  totpLimiter,
+  asyncRoute(async (req, res) => {
+    const { totpToken, code } = req.body || {};
+    if (!totpToken || !code) return res.status(400).json({ error: "MISSING_FIELDS" });
+    let payload;
+    try {
+      payload = jwt.verify(totpToken, config.jwtSecret);
+    } catch {
+      return res.status(401).json({ error: "TOTP_TOKEN_EXPIRED" });
+    }
+    if (payload.purpose !== "totp") return res.status(401).json({ error: "TOTP_TOKEN_EXPIRED" });
+    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user || !user.isActive) return res.status(401).json({ error: "INVALID_CREDENTIALS" });
+    const totp = await enabledTotpFor(user.id);
+    if (!totp) return finishLogin(req, res, user); // 2FA band ho gaya beech me
+    if (verifyTotp(totp.secret, code)) return finishLogin(req, res, user);
+    // Backup code: single-use, hash match par consume.
+    const hashes = JSON.parse(totp.backupCodeHashes || "[]");
+    const idx = hashes.indexOf(hashBackupCode(code));
+    if (idx >= 0) {
+      hashes.splice(idx, 1);
+      await prisma.userTotp.update({
+        where: { userId: user.id },
+        data: { backupCodeHashes: JSON.stringify(hashes) },
+      });
+      return finishLogin(req, res, user);
+    }
+    return res.status(401).json({ error: "TOTP_INVALID" });
+  })
+);
+
+// ---- Phase 82: 2FA enrollment (owner Console + school Settings) ----
+router.get(
+  "/totp/status",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    if (!(await totpTableReady())) return res.json({ ready: false, enabled: false });
+    const row = await prisma.userTotp.findUnique({ where: { userId: req.user.id } });
     return res.json({
-      accessToken: signAccessToken(user),
-      refreshToken,
-      user: publicUser(user),
-      memberships,
+      ready: true,
+      enabled: !!row?.enabledAt,
+      backupCodesLeft: row?.enabledAt ? JSON.parse(row.backupCodeHashes || "[]").length : 0,
     });
+  })
+);
+
+router.post(
+  "/totp/setup",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    if (!(await totpTableReady())) return res.status(503).json({ error: "TOTP_NOT_READY" });
+    const existing = await prisma.userTotp.findUnique({ where: { userId: req.user.id } });
+    if (existing?.enabledAt) return res.status(409).json({ error: "TOTP_ALREADY_ENABLED" });
+    const secret = generateTotpSecret();
+    await prisma.userTotp.upsert({
+      where: { userId: req.user.id },
+      create: { userId: req.user.id, secret },
+      update: { secret, enabledAt: null, backupCodeHashes: "[]" },
+    });
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    return res.json({ secret, otpauthUrl: otpauthUrl(secret, user?.email || user?.phone || "user") });
+  })
+);
+
+router.post(
+  "/totp/enable",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    if (!(await totpTableReady())) return res.status(503).json({ error: "TOTP_NOT_READY" });
+    const row = await prisma.userTotp.findUnique({ where: { userId: req.user.id } });
+    if (!row || row.enabledAt) return res.status(409).json({ error: "TOTP_NOT_IN_SETUP" });
+    if (!verifyTotp(row.secret, req.body?.code)) {
+      return res.status(401).json({ error: "TOTP_INVALID" });
+    }
+    const backupCodes = generateBackupCodes();
+    await prisma.userTotp.update({
+      where: { userId: req.user.id },
+      data: {
+        enabledAt: new Date(),
+        backupCodeHashes: JSON.stringify(backupCodes.map(hashBackupCode)),
+      },
+    });
+    // Backup codes sirf is ek response me dikhte hain — dobara kabhi nahi.
+    return res.json({ ok: true, backupCodes });
+  })
+);
+
+router.post(
+  "/totp/disable",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    if (!(await totpTableReady())) return res.status(503).json({ error: "TOTP_NOT_READY" });
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user || !(await verifyPassword(req.body?.password || "", user.passwordHash || ""))) {
+      return res.status(401).json({ error: "INVALID_CREDENTIALS" });
+    }
+    const row = await prisma.userTotp.findUnique({ where: { userId: req.user.id } });
+    if (!row?.enabledAt) return res.status(409).json({ error: "TOTP_NOT_ENABLED" });
+    const hashes = JSON.parse(row.backupCodeHashes || "[]");
+    const codeOk = verifyTotp(row.secret, req.body?.code) || hashes.includes(hashBackupCode(req.body?.code));
+    if (!codeOk) return res.status(401).json({ error: "TOTP_INVALID" });
+    await prisma.userTotp.delete({ where: { userId: req.user.id } });
+    return res.json({ ok: true });
   })
 );
 

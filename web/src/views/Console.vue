@@ -7,6 +7,7 @@ import TabbedList from "../components/TabbedList.vue";
 import MemberEditModal from "../components/MemberEditModal.vue";
 import MemberCard from "../components/MemberCard.vue";
 import Pager from "../components/Pager.vue";
+import TotpSetup from "../components/TotpSetup.vue";
 
 // Super Admin console (Phase 21) — platform operator only.
 // Phase 44: har school card par usi school ki pehchan (logo ya
@@ -583,6 +584,14 @@ onMounted(async () => {
         </div>
       </div>
       <p v-if="!schools.length" class="card text-sm text-slate-400">No schools yet — create the first one below.</p>
+    </div>
+
+    <div class="card mb-4" id="tool-2fa">
+      <div class="flex flex-wrap items-center gap-2 mb-2">
+        <h2 class="font-bold">🔐 Owner Login 2FA</h2>
+        <span class="text-xs text-slate-400">Master chabi par dusra tala — password + authenticator code</span>
+      </div>
+      <TotpSetup />
     </div>
 
     <div class="card mb-4" id="tool-db">

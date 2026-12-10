@@ -316,6 +316,7 @@ model User {
   attendanceAudits     AttendanceAudit[]
   pushTokens           PushDeviceToken[]
   authSessions         AuthSession[]
+  totp                 UserTotp?
   correctionsRequested AttendanceCorrectionRequest[] @relation("CorrectionRequester")
   correctionsDecided   AttendanceCorrectionRequest[] @relation("CorrectionApprover")
 
@@ -1451,6 +1452,22 @@ model AuthSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
+}
+
+// Phase 82 (11 Dec 2026): TOTP two-factor auth for owner + school
+// admin/principal logins. One row per user; enabledAt null = setup
+// started but not confirmed (login does not ask for a code yet).
+// backupCodeHashes = JSON array of hashed single-use codes.
+model UserTotp {
+  id               String    @id @default(cuid())
+  userId           String    @unique
+  secret           String
+  enabledAt        DateTime?
+  backupCodeHashes String    @default("[]")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // Phase 4: mobile push registration. A token belongs to a user; schoolId

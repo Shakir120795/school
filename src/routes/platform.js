@@ -11,6 +11,7 @@ import { feeRollups, kitMap } from "./register.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, verifyPassword } from "../utils/security.js";
 import { normalizePhone } from "../services/otp.js";
+import { resetTotpProbe } from "../utils/totpCompat.js";
 import { parseRemoval, softRemoveMember, removedMembers } from "../utils/memberRemoval.js";
 import { childrenByParentUser, classLabel } from "../utils/parentChildren.js";
 import { fetchActivityPage, parsePagination } from "../utils/activity.js";
@@ -189,6 +190,8 @@ const DB_UPDATE_STATEMENTS = [
   ["DeviceCommand: queue index (Phase 78)", `CREATE INDEX IF NOT EXISTS "DeviceCommand_schoolId_deviceId_status_idx" ON "DeviceCommand"("schoolId", "deviceId", "status")`],
   ["DeviceCommand: numeric command number column (Phase 78c)", `ALTER TABLE "DeviceCommand" ADD COLUMN IF NOT EXISTS "cmdNo" SERIAL`],
   ["DeviceCommand: numeric command number unique index (Phase 78c)", `CREATE UNIQUE INDEX IF NOT EXISTS "DeviceCommand_cmdNo_key" ON "DeviceCommand"("cmdNo")`],
+  ["UserTotp: 2FA table (Phase 82)", `CREATE TABLE IF NOT EXISTS "UserTotp" ("id" TEXT NOT NULL, "userId" TEXT NOT NULL, "secret" TEXT NOT NULL, "enabledAt" TIMESTAMP(3), "backupCodeHashes" TEXT NOT NULL DEFAULT '[]', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "UserTotp_pkey" PRIMARY KEY ("id"), CONSTRAINT "UserTotp_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`],
+  ["UserTotp: one row per user (Phase 82)", `CREATE UNIQUE INDEX IF NOT EXISTS "UserTotp_userId_key" ON "UserTotp"("userId")`],
 ];
 
 router.post("/platform/apply-db-updates", asyncRoute(async (req, res) => {
@@ -201,6 +204,7 @@ router.post("/platform/apply-db-updates", asyncRoute(async (req, res) => {
       results.push({ label, ok: false, error: String(e?.message || e).slice(0, 200) });
     }
   }
+  resetTotpProbe(); // Phase 82: UserTotp table may have just appeared
   return res.json({ applied: results.every((r) => r.ok), results });
 }));
 

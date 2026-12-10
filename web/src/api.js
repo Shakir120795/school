@@ -257,7 +257,16 @@ export async function api(path, opts = {}) {
 
 export async function login(email, password) {
   const r = await raw("/auth/login", { method: "POST", body: { email, password }, school: false });
-  if (r.status === 200) session.establish(r.json);
+  // Phase 82: 2FA wale account par pehla jawab sirf requiresTotp
+  // hota hai, tokens nahi — establish sirf asal session par.
+  if (r.status === 200 && r.json.accessToken) session.establish(r.json);
+  return r;
+}
+
+// Phase 82: login ka dusra kadam — authenticator/backup code.
+export async function loginWithTotp(totpToken, code) {
+  const r = await raw("/auth/login/totp", { method: "POST", body: { totpToken, code }, school: false });
+  if (r.status === 200 && r.json.accessToken) session.establish(r.json);
   return r;
 }
 

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { api, session } from "../api.js";
+import TotpSetup from "../components/TotpSetup.vue";
 
 const sid = session.schoolId;
 const school = ref(null);
@@ -252,6 +253,11 @@ async function onLogoFile(e) {
         <div class="font-semibold mb-1 mt-3">📶 WiFi card reader (purana option)</div>
         <p class="text-slate-600">Agar WiFi reader use ho raha hai to uski settings me har tap ko HTTP POST se <code class="font-mono break-all">https://school.thedigitalwork.in/attendance/nfc-scan</code> par bhejo — headers <code class="font-mono">X-School-Id</code> (upar dikha School ID) aur <code class="font-mono">X-Device-Key</code> (device banate waqt mili key), body <code class="font-mono">{"uid":"CARD-NUMBER"}</code>.</p>
       </div>
+    </div>
+
+    <div class="card mt-4">
+      <h2 class="font-bold mb-2">🔐 Login 2FA (apne account ke liye)</h2>
+      <TotpSetup />
     </div>
   </div>
 </template>

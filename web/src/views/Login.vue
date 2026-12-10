@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { login, loginWithOtp, api, myRole, myMemberships, currentUser, session, friendlyError } from "../api.js";
+import { login, loginWithOtp, loginWithTotp, api, myRole, myMemberships, currentUser, session, friendlyError } from "../api.js";
 import { t, lang, setLang, availableLangs } from "../i18n.js";
 import { installState, promptInstall } from "../install.js";
 import { flavorAllowsLogin } from "../flavor.js";
@@ -137,6 +137,30 @@ async function verifyOtp() {
   router.push("/parent");
 }
 
+// Phase 82: 2FA wala dusra kadam — password sahi, ab authenticator
+// code. Snapshot rollback yahan bhi waisa hi hai jaisa submit me.
+const needsTotp = ref(false);
+const totpToken = ref("");
+const totpCode = ref("");
+let pendingSnapshot = null;
+
+async function verifyTotpStep() {
+  busy.value = true;
+  error.value = "";
+  const r = await loginWithTotp(totpToken.value, totpCode.value.trim());
+  busy.value = false;
+  if (r.status !== 200) {
+    error.value = r.json.error === "TOTP_INVALID"
+      ? "Wrong code. Check your authenticator app and try again."
+      : r.json.error === "TOTP_TOKEN_EXPIRED"
+        ? "This took too long — please sign in again."
+        : friendlyError(r.json.error) || `Login failed (${r.status})`;
+    if (r.json.error === "TOTP_TOKEN_EXPIRED") { needsTotp.value = false; totpCode.value = ""; }
+    return;
+  }
+  finishLogin(pendingSnapshot);
+}
+
 async function submit() {
   busy.value = true;
   error.value = "";
@@ -147,6 +171,16 @@ async function submit() {
     error.value = friendlyError(r.json.error) || `Login failed (${r.status})`;
     return;
   }
+  if (r.json.requiresTotp) {
+    pendingSnapshot = old;
+    totpToken.value = r.json.totpToken;
+    needsTotp.value = true;
+    return;
+  }
+  finishLogin(old);
+}
+
+function finishLogin(old) {
   // Role-locked pages (Phase 23): the credentials are valid but the
   // account belongs to a different audience — say so clearly instead
   // of silently landing on the wrong app. A wrong-page attempt is a
@@ -195,8 +229,19 @@ async function submit() {
         </div>
       </template>
 
+      <!-- Phase 82: 2FA dusra kadam (password ke baad) -->
+      <form v-if="needsTotp" @submit.prevent="verifyTotpStep">
+        <div class="text-lg font-bold mb-1">🔐 Two-factor code</div>
+        <p class="text-sm text-slate-500 mb-4">Password accepted. Now enter the 6-digit code from your authenticator app (or one backup code).</p>
+        <label class="label">Authenticator code</label>
+        <input v-model="totpCode" type="text" inputmode="numeric" autocomplete="one-time-code" required class="input mb-3 !text-2xl !tracking-[0.3em] text-center font-bold" placeholder="••••••" />
+        <p v-if="error" class="text-sm text-red-600 mb-3">{{ error }}</p>
+        <button class="btn btn-primary w-full !py-3 !text-base" :disabled="busy">{{ busy ? "Checking…" : "Verify & Sign in" }}</button>
+        <button type="button" class="w-full text-sm text-slate-500 mt-3 underline" @click="needsTotp = false; totpCode = ''; error = ''">Back</button>
+      </form>
+
       <!-- PARENT -->
-      <template v-if="variant === 'parent'">
+      <template v-if="!needsTotp && variant === 'parent'">
         <form v-if="parentMode === 'password'" @submit.prevent="submit">
           <div class="text-lg font-bold mb-1">{{ pageTitle }}</div>
           <p class="text-sm text-slate-500 mb-4">{{ pageNote }}</p>
@@ -227,7 +272,7 @@ async function submit() {
       </template>
 
       <!-- TEACHER / SCHOOL / ADMIN -->
-      <form v-else-if="locked" @submit.prevent="submit">
+      <form v-else-if="!needsTotp && locked" @submit.prevent="submit">
         <div class="text-lg font-bold mb-1">{{ pageTitle }}</div>
         <p class="text-sm text-slate-500 mb-4">{{ pageNote }}</p>
         <label class="label">Email</label>
