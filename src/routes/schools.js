@@ -226,7 +226,13 @@ router.post(
   requireAuth,
   requireSchool(WRITE),
   asyncRoute(async (req, res) => {
-    const missing = requireFields(req.body, ["email", "fullName", "role"]);
+    // Phase 86 (shakir ka rule): teacher ki ID/password nahi
+    // banti — sirf naam + mobile, login mobile OTP se. Email na
+    // diya ho to andar placeholder email + random password ban
+    // jata hai (school ko kabhi dikhta hi nahi). Admin/staff ka
+    // login email+password hi rehta hai.
+    const isTeacher = req.body.role === "TEACHER";
+    const missing = requireFields(req.body, isTeacher ? ["fullName", "role", "phone"] : ["email", "fullName", "role"]);
     if (missing) return res.status(400).json({ error: "MISSING_FIELDS", missing });
     // Phase 58 (audit M4+M6): role whitelist (platform wale
     // endpoint jaisi) + naye user ke liye kam se kam 8-aksar
@@ -234,7 +240,13 @@ router.post(
     const MEMBER_ROLES = ["SCHOOL_ADMIN", "PRINCIPAL", "TEACHER", "STAFF", "PARENT"];
     if (!MEMBER_ROLES.includes(req.body.role)) return res.status(400).json({ error: "INVALID_ROLE" });
     const schoolId = req.params.schoolId;
-    const email = String(req.body.email || "").trim().toLowerCase();
+    let email = String(req.body.email || "").trim().toLowerCase();
+    if (isTeacher && !email) {
+      const digits = normalizePhone(req.body.phone);
+      if (digits.length !== 10) return res.status(400).json({ error: "INVALID_PHONE" });
+      email = `teacher.${digits}@otp.smartschool.app`;
+      if (!req.body.password) req.body.password = randomToken() + randomToken();
+    }
     let user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       if (!req.body.password) return res.status(400).json({ error: "PASSWORD_REQUIRED_FOR_NEW_USER" });
@@ -758,6 +770,67 @@ router.get(
 // (plus any family fields actually being written): the Phase 27
 // family columns do not exist in the live DB yet, and a full-row
 // RETURNING would 500 a classroomId/admissionNo-only PATCH.
+// Phase 86 (shakir ka rule): parent ki ID/password nahi banti —
+// bacche ki profile me parent ka mobile hi whitelist hai, usi par
+// OTP jata hai aur parent ko sirf apna baccha dikhta hai. Ye
+// endpoint Edit-student form se primary guardian ka mobile
+// set/badalta hai (guardian na ho to bana kar link kar deta hai).
+router.patch(
+  "/:schoolId/students/:studentId/guardian-phone",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const schoolId = req.params.schoolId;
+    const phone = normalizePhone(req.body?.phone);
+    if (phone.length !== 10) return res.status(400).json({ error: "INVALID_PHONE" });
+    const student = await prisma.student.findFirst({
+      where: { id: req.params.studentId, schoolId },
+      select: { id: true, fatherName: true, motherName: true },
+    });
+    if (!student) return res.status(404).json({ error: "STUDENT_NOT_FOUND" });
+    const links = await prisma.studentGuardian.findMany({
+      where: { schoolId, studentId: student.id },
+      include: { guardian: true },
+      orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+    });
+    // Wahi number kisi aur guardian par pehle se hai (bhai-behen
+    // ka case) to usi ko link karo — ek number, ek parent.
+    const sameNumber = links.find((l) => normalizePhone(l.guardian.phone) === phone);
+    if (sameNumber) return res.json({ guardian: sameNumber.guardian, unchanged: true });
+    const existing = await prisma.guardian.findMany({ where: { schoolId } });
+    const byNumber = existing.find((g) => normalizePhone(g.phone) === phone);
+    if (byNumber) {
+      await prisma.studentGuardian.upsert({
+        where: { schoolId_studentId_guardianId: { schoolId, studentId: student.id, guardianId: byNumber.id } },
+        create: { schoolId, studentId: student.id, guardianId: byNumber.id, isPrimary: links.length === 0 },
+        update: {},
+      });
+      return res.json({ guardian: byNumber, linked: true });
+    }
+    if (links.length) {
+      // Primary guardian ka number badlo. Dhyaan: guardian dusre
+      // bacche se bhi juda ho sakta hai — number wahan bhi
+      // badlega, jo sahi hai (parent ek hi hai).
+      const guardian = await prisma.guardian.update({
+        where: { id: links[0].guardianId },
+        data: { phone },
+      });
+      return res.json({ guardian, updated: true });
+    }
+    const guardian = await prisma.guardian.create({
+      data: {
+        schoolId,
+        fullName: String(req.body?.fullName || student.fatherName || student.motherName || "Parent").trim(),
+        phone,
+      },
+    });
+    await prisma.studentGuardian.create({
+      data: { schoolId, studentId: student.id, guardianId: guardian.id, isPrimary: true },
+    });
+    return res.status(201).json({ guardian, created: true });
+  })
+);
+
 router.patch(
   "/:schoolId/students/:studentId",
   requireAuth,
@@ -1101,10 +1174,19 @@ router.get(
       include: {
         classAssignments: { include: { classroom: true, subject: true } },
         inchargeAssignments: { where: { effectiveTo: null }, include: { classroom: true } },
+        // Phase 86: teacher ka mobile OTP-login ki chabi hai —
+        // staff ko card par dikhe/edit ho. Parent ko kabhi nahi.
+        membership: { select: { user: { select: { phone: true } } } },
       },
       orderBy: { displayName: "asc" },
     });
-    return res.json({ teachers });
+    const isParent = req.membership.role === "PARENT";
+    return res.json({
+      teachers: teachers.map(({ membership, ...t }) => ({
+        ...t,
+        phone: isParent ? null : membership?.user?.phone || null,
+      })),
+    });
   })
 );
 

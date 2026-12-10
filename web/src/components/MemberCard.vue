@@ -48,6 +48,13 @@ const roleChip = (r) =>
     PARENT: "bg-emerald-100 text-emerald-700",
   })[r] || "bg-slate-100 text-slate-600";
 const genderText = (g) => ({ M: "Male", F: "Female", Male: "Male", Female: "Female", Other: "Other" })[g] || g || "—";
+// Phase 86: teacher/parent ka login mobile OTP hai — andar wala
+// placeholder email aur password-reset ka button kachra hai,
+// dikhao hi mat.
+const isOtpLogin = computed(() => ["TEACHER", "PARENT"].includes(props.role));
+const shownEmail = computed(() =>
+  props.email && !props.email.endsWith("@otp.smartschool.app") ? props.email : ""
+);
 </script>
 
 <template>
@@ -56,7 +63,8 @@ const genderText = (g) => ({ M: "Male", F: "Female", Male: "Male", Female: "Fema
       <div class="min-w-0">
         <div class="text-lg font-bold leading-snug">{{ name }}</div>
         <div class="text-sm text-slate-500 break-all">
-          {{ email || "—" }}<span v-if="phone"> · {{ phone }}</span>
+          <span v-if="phone">📱 {{ phone }}</span><span v-if="shownEmail">{{ phone ? " · " : "" }}{{ shownEmail }}</span><span v-if="!phone && !shownEmail">—</span>
+          <span v-if="isOtpLogin" class="text-slate-400"> · OTP login</span>
         </div>
       </div>
       <div class="ml-auto flex flex-wrap gap-1.5 shrink-0">
@@ -104,7 +112,7 @@ const genderText = (g) => ({ M: "Male", F: "Female", Male: "Male", Female: "Fema
       <a v-if="whatsappHref" :href="whatsappHref" target="_blank" rel="noopener" class="btn !py-1.5 text-xs !bg-emerald-600 !text-white hover:!bg-emerald-700">💬 WhatsApp</a>
       <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="$emit('edit')">Edit</button>
       <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="$emit('toggle-status')">{{ toggleText || (status === "ACTIVE" ? "Deactivate" : "Activate") }}</button>
-      <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="$emit('reset')">Reset password</button>
+      <button v-if="!isOtpLogin" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="$emit('reset')">Reset password</button>
       <button type="button" class="btn btn-ghost !py-1.5 text-xs text-red-600" @click="$emit('remove')">Remove</button>
     </div>
   </div>

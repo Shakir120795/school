@@ -172,11 +172,16 @@ router.post("/schools/:schoolId/teachers/import", requireAuth, requireSchool(MAN
     rowNo++;
     const name = pick(raw, ["name", "fullName", "teacherName"]);
     const emailRaw = pick(raw, ["email", "loginId"]);
-    const email = emailRaw ? emailRaw.trim().toLowerCase() : "";
+    // Phase 86: teacher login mobile OTP se hai — CSV me sirf
+    // name + phone kaafi hai. Email na ho to placeholder banta
+    // hai, password random (kisi ko dikhta nahi).
+    const phoneDigits = String(pick(raw, ["phone", "mobile"]) || "").replace(/\D/g, "").slice(-10);
+    const email = emailRaw ? emailRaw.trim().toLowerCase()
+      : phoneDigits.length === 10 ? `teacher.${phoneDigits}@otp.smartschool.app` : "";
     const fail = (error) => results.push({ row: rowNo, name: name || null, email: email || null, ok: false, error });
     if (!name) { fail("MISSING_NAME"); continue; }
-    if (!email) { fail("MISSING_EMAIL"); continue; }
-    if (!EMAIL_RE.test(email)) { fail("INVALID_EMAIL"); continue; }
+    if (!email) { fail("MISSING_PHONE"); continue; }
+    if (emailRaw && !EMAIL_RE.test(email)) { fail("INVALID_EMAIL"); continue; }
     const key = email.toLowerCase();
     if (seenInFile.has(key)) { fail("DUPLICATE_IN_FILE"); continue; }
     seenInFile.add(key);
@@ -203,7 +208,9 @@ router.post("/schools/:schoolId/teachers/import", requireAuth, requireSchool(MAN
       }
       await prisma.schoolMembership.create({ data: { schoolId, userId: user.id, role: "TEACHER" } });
       created++;
-      results.push({ row: rowNo, name, email, ok: true, ...(generatedPassword ? { generatedPassword } : {}) });
+      // Placeholder-email teacher ka password kisi ko nahi dikhana
+      // (login OTP se hai) — sirf asal email wale ka dikhao.
+      results.push({ row: rowNo, name, email, ok: true, ...(generatedPassword && emailRaw ? { generatedPassword } : {}) });
     } catch (e) {
       fail("CREATE_FAILED");
       console.error("[import-teachers] row failed:", e?.message || e);

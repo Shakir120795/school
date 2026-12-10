@@ -68,13 +68,21 @@ async function load() {
   }
 }
 async function createLogin() {
-  const r = await api(`/schools/${sid}/users`, { method: "POST", body: form.value });
+  // Phase 86: teacher = naam + mobile (OTP login). Admin/staff =
+  // email + password. Parent ki ID banti hi nahi — bacche ki
+  // profile wala mobile hi uska login hai.
+  const f = form.value;
+  const body = f.role === "TEACHER"
+    ? { fullName: f.fullName, phone: f.phone, role: "TEACHER" }
+    : { fullName: f.fullName, email: f.email, password: f.password, phone: f.phone || undefined, role: f.role };
+  const r = await api(`/schools/${sid}/users`, { method: "POST", body });
   if (r.status === 201) {
-    msg.value = `Login created for ${form.value.email} (${form.value.role}). Share the password with them securely.` +
-      (r.json.guardiansLinked ? ` Linked to ${r.json.guardiansLinked} guardian record(s) — their children are now visible on this login.` : "");
+    msg.value = f.role === "TEACHER"
+      ? `${f.fullName} added — login mobile OTP se hoga, ID/password nahi hai.`
+      : `Login created for ${f.email} (${f.role}). Share the password with them securely.`;
     form.value = { fullName: "", email: "", password: "", role: "TEACHER", phone: "", guardianPhone: "" };
     load();
-  } else msg.value = r.json.error || "Could not create login.";
+  } else msg.value = r.json.error || "Could not add.";
 }
 async function resetPassword(m) {
   const pw = prompt(`New password for ${m.user.fullName} (${m.user.email}) — at least 8 characters:`);
@@ -183,7 +191,7 @@ const impCsv = ref("");
 const impBusy = ref(false);
 const impResult = ref(null);
 const impErr = ref("");
-const TEACHER_TEMPLATE = "name,email,phone,password\nPriya Nair,priya.nair@example.com,9811100033,\nKabir Shah,kabir.shah@example.com,,\n";
+const TEACHER_TEMPLATE = "name,phone\nPriya Nair,9811100033\nKabir Shah,9811100044\n";
 function impDownloadTemplate() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([TEACHER_TEMPLATE], { type: "text/csv" }));
@@ -239,19 +247,26 @@ onMounted(loadActivity);
 
   <div class="grid lg:grid-cols-3 gap-4 items-start">
     <form class="card space-y-3" @submit.prevent="createLogin">
-      <h2 class="font-bold">Create new login ID</h2>
-      <div><label class="label">Full name</label><input v-model="form.fullName" class="input" required /></div>
-      <div><label class="label">Email (login ID)</label><input v-model="form.email" type="email" class="input" required /></div>
-      <div><label class="label">Password</label><input v-model="form.password" class="input" required minlength="8" /></div>
-      <div><label class="label">Phone (optional)</label><input v-model="form.phone" class="input" /></div>
-      <div v-if="form.role === 'PARENT'"><label class="label">Guardian mobile (links this parent to their children)</label><input v-model="form.guardianPhone" type="tel" class="input" placeholder="Guardian's registered mobile number" /></div>
-      <div><label class="label">Role / permission</label>
+      <h2 class="font-bold">Add teacher / staff</h2>
+      <div><label class="label">Role</label>
         <select v-model="form.role" class="input">
-          <option v-for="r in ROLES" :key="r" :value="r">{{ r.replace("_", " ") }}</option>
+          <option value="TEACHER">Teacher (mobile OTP login)</option>
+          <option value="STAFF">Staff (email + password)</option>
+          <option value="SCHOOL_ADMIN">School Admin (email + password)</option>
         </select>
       </div>
-      <button class="btn btn-primary w-full">Create login</button>
-      <p class="text-[11px] text-slate-400">A teacher also needs a teacher profile + class assignment (People tab) before they can send class notices.</p>
+      <div><label class="label">Full name</label><input v-model="form.fullName" class="input" required /></div>
+      <template v-if="form.role === 'TEACHER'">
+        <div><label class="label">📱 Mobile number (OTP login)</label><input v-model="form.phone" type="tel" inputmode="numeric" maxlength="13" class="input" required placeholder="10-digit mobile" /></div>
+        <p class="text-[11px] text-slate-400">Teacher ki ID/password nahi banti — isi mobile par OTP jayega. Class assignment Students &amp; Staff tab se hoga.</p>
+      </template>
+      <template v-else>
+        <div><label class="label">Email (login ID)</label><input v-model="form.email" type="email" class="input" required /></div>
+        <div><label class="label">Password</label><input v-model="form.password" type="password" class="input" required minlength="8" /></div>
+        <div><label class="label">Phone (optional)</label><input v-model="form.phone" class="input" /></div>
+      </template>
+      <button class="btn btn-primary w-full">Add</button>
+      <p class="text-[11px] text-slate-400">Parents ki ID yahan nahi banti — bacche ki profile me parent ka mobile daalo, wahi number OTP login hai.</p>
     </form>
 
     <div class="card lg:col-span-2">
@@ -303,9 +318,8 @@ onMounted(loadActivity);
   <div class="card mt-4">
     <h2 class="font-bold mb-1">Import teachers (CSV)</h2>
     <p class="text-sm text-slate-500 mb-3">
-      Columns: <b>name, email</b> (required), phone, password. Format: name,email,phone,password — one teacher per row.
-      The password column is optional: leave it blank and a <b>random password is generated for each teacher</b> — it is shown once in the import result below, so copy it and share it with the teacher right away.
-      An email that already belongs to this school, or is repeated in the file, is skipped and reported — the rest still import.
+      Columns: <b>name, phone</b> — bas itna hi. Teacher ka login mobile OTP se hota hai, ID/password nahi banta.
+      Jo number pehle se is school me hai ya file me do baar hai, wo row skip hokar report ho jayegi — baaki import ho jayenge.
     </p>
     <p v-if="impErr" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 mb-3">{{ impErr }}</p>
     <div class="flex flex-wrap gap-2 mb-3">

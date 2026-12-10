@@ -86,6 +86,10 @@ function startEdit(s) {
     fatherName: s.fatherName || "",
     motherName: s.motherName || "",
     address: s.address || "",
+    // Phase 86: parent ka mobile yahi se — yahi OTP login ki
+    // whitelist hai.
+    parentPhone: s.guardian?.phone || "",
+    parentPhoneWas: s.guardian?.phone || "",
   };
   editCardUid.value = "";
   editCardMsg.value = "";
@@ -127,10 +131,24 @@ async function saveEdit() {
   editErr.value = "";
   editSaving.value = true;
   try {
-    const { id, ...rest } = e;
+    const { id, parentPhone, parentPhoneWas, ...rest } = e;
     const body = { ...rest, admissionNo: (e.admissionNo || "").trim() };
     const r = await api(`/schools/${sid}/students/${id}`, { method: "PATCH", body });
     if (r.status === 200) {
+      // Phase 86: parent mobile badla/dala ho to guardian par
+      // save karo — wahi number OTP login ki whitelist hai.
+      const digits = String(parentPhone || "").replace(/\D/g, "").slice(-10);
+      if (digits && digits !== String(parentPhoneWas || "").replace(/\D/g, "").slice(-10)) {
+        const g = await api(`/schools/${sid}/students/${id}/guardian-phone`, {
+          method: "PATCH",
+          body: { phone: digits, fullName: e.fatherName || e.motherName || undefined },
+        });
+        if (g.status !== 200 && g.status !== 201) {
+          editErr.value = `Student save ho gaya, par parent mobile nahi (${g.json?.error || g.status}).`;
+          load();
+          return;
+        }
+      }
       msg.value = `${e.fullName} updated.`;
       editing.value = null;
       load();
@@ -144,7 +162,7 @@ async function saveEdit() {
 }
 const link = ref({ studentId: "", guardianId: "", isPrimary: false });
 const newGuardian = ref({ fullName: "", phone: "", email: "" });
-const newTeacher = ref({ email: "", password: "", fullName: "", displayName: "" });
+const newTeacher = ref({ phone: "", fullName: "", displayName: "" });
 const assign = ref({ teacherId: "", classroomId: "", subjectId: "", academicYearId: "" });
 const incharge = ref({ teacherId: "", classroomId: "", academicYearId: "", effectiveFrom: "" });
 
@@ -277,19 +295,20 @@ async function linkGuardian() {
   note(await api(`/schools/${sid}/students/${link.value.studentId}/guardians`, { method: "POST", body: { guardianId: link.value.guardianId, isPrimary: link.value.isPrimary } }), "Guardian linked.");
 }
 async function addTeacher() {
+  // Phase 86: teacher = naam + mobile bas. Login mobile OTP se,
+  // ID/password banta hi nahi.
   const u = await api(`/schools/${sid}/users`, {
     method: "POST",
-    body: { email: newTeacher.value.email, password: newTeacher.value.password, fullName: newTeacher.value.fullName, role: "TEACHER" },
+    body: { fullName: newTeacher.value.fullName, phone: newTeacher.value.phone, role: "TEACHER" },
   });
   if (u.status !== 201) return note(u);
-  const list = await api(`/schools/${sid}/users`);
-  const membership = (list.json.memberships || []).find((m) => m.userId === u.json.userId);
   const p = await api(`/schools/${sid}/teachers`, {
     method: "POST",
-    body: { membershipId: membership.id, displayName: newTeacher.value.displayName || newTeacher.value.fullName },
+    body: { membershipId: u.json.membership.id, displayName: newTeacher.value.displayName || newTeacher.value.fullName },
   });
-  note(p, "Teacher added.");
-  newTeacher.value = { email: "", password: "", fullName: "", displayName: "" };
+  note(p, "Teacher added — login mobile OTP se hoga.");
+  newTeacher.value = { phone: "", fullName: "", displayName: "" };
+  load();
 }
 async function doAssign() {
   note(await api(`/schools/${sid}/teacher-assignments`, { method: "POST", body: { ...assign.value, academicYearId: assign.value.academicYearId || years.value[0]?.id } }), "Assignment saved.");
@@ -401,6 +420,24 @@ const filteredTeachers = computed(() => {
   return teachers.value.filter((t) => t.displayName.toLowerCase().includes(q));
 });
 
+// Phase 86: teacher ka mobile hi uski login chabi hai (OTP) —
+// card par hi dikhe aur wahi se badle, kahin aur dhundna na pade.
+const phoneEditFor = ref(null);
+const phoneDraft = ref("");
+const phoneMsg = ref("");
+async function saveTeacherPhone(t) {
+  const digits = phoneDraft.value.replace(/\D/g, "").slice(-10);
+  if (digits.length !== 10) { phoneMsg.value = "10-digit mobile number daalo."; return; }
+  const r = await api(`/schools/${sid}/users/${t.membershipId}`, { method: "PATCH", body: { phone: digits } });
+  if (r.status === 200) {
+    t.phone = digits;
+    phoneEditFor.value = null;
+    phoneMsg.value = `${t.displayName} ka mobile save ho gaya — ab isi number par OTP login hoga.`;
+  } else {
+    phoneMsg.value = `Save nahi hua (${r.json?.error || r.status}).`;
+  }
+}
+
 // Phase 38: alag Guardians tab khatam — child aur parents EK hi
 // view me hain. Har student card par uske father/mother/guardian
 // ka naam + mobile pehle se dikhta hai, aur students search
@@ -449,7 +486,7 @@ const filteredTeachers = computed(() => {
       <form v-if="editing" class="card grid md:grid-cols-4 gap-3 mb-4 !border-brand-300" @submit.prevent="saveEdit">
         <div class="md:col-span-4 font-bold">Edit student</div>
         <div><label class="label">Admission No</label><input v-model="editing.admissionNo" required class="input" /></div>
-        <div class="md:col-span-3 text-sm font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 self-end">⚠️ Parent login IDs made from the admission number will NOT change automatically.</div>
+        <div class="md:col-span-2"><label class="label">📱 Parent mobile (OTP login — isi number par OTP jayega)</label><input v-model="editing.parentPhone" type="tel" inputmode="numeric" maxlength="13" class="input !text-lg font-semibold" placeholder="10-digit mobile number" /></div>
         <div><label class="label">Full name</label><input v-model="editing.fullName" required class="input" /></div>
         <div><label class="label">Roll No</label><input v-model="editing.rollNo" class="input" /></div>
         <div><label class="label">Photo URL</label><input v-model="editing.photoUrl" class="input" placeholder="https://…" /></div>
@@ -563,13 +600,14 @@ const filteredTeachers = computed(() => {
     </div>
 
     <div v-if="tab === 'teachers'">
-      <form class="card grid md:grid-cols-5 gap-3 mb-4" @submit.prevent="addTeacher">
+      <form class="card grid md:grid-cols-4 gap-3 mb-4" @submit.prevent="addTeacher">
+        <div class="md:col-span-4 font-semibold">Add teacher <span class="text-sm font-normal text-slate-500">— sirf naam aur mobile. Login mobile OTP se hoga, ID/password nahi banta.</span></div>
         <div><label class="label">Full name</label><input v-model="newTeacher.fullName" required class="input" /></div>
-        <div><label class="label">Email (login)</label><input v-model="newTeacher.email" type="email" required class="input" /></div>
-        <div><label class="label">Password</label><input v-model="newTeacher.password" type="password" required class="input" /></div>
+        <div><label class="label">📱 Mobile number (OTP login)</label><input v-model="newTeacher.phone" type="tel" inputmode="numeric" maxlength="13" required class="input" placeholder="10-digit mobile" /></div>
         <div><label class="label">Display name (parents see)</label><input v-model="newTeacher.displayName" class="input" /></div>
         <div class="flex items-end"><button class="btn btn-primary w-full">Add teacher</button></div>
       </form>
+      <p v-if="phoneMsg" class="card mb-4 !py-2 text-sm text-brand-700">{{ phoneMsg }}</p>
 
       <div class="grid md:grid-cols-2 gap-4 mb-4">
         <form class="card grid gap-3" @submit.prevent="doAssign">
@@ -604,6 +642,16 @@ const filteredTeachers = computed(() => {
             <span v-if="!t.classAssignments?.length">No assignments yet</span>
           </div>
           <div class="text-sm text-brand-700" v-if="t.inchargeAssignments?.length">Incharge: {{ t.inchargeAssignments.map(a => className(a.classroomId)).join(", ") }}</div>
+          <div class="text-sm mt-1">
+            <span v-if="t.phone">📱 <b>{{ t.phone }}</b> <span class="text-slate-400">(OTP login)</span></span>
+            <span v-else class="text-amber-700 font-semibold">📱 Mobile nahi dala — OTP login ke liye zaroori hai</span>
+          </div>
+          <div v-if="canManage && phoneEditFor === t.id" class="flex flex-wrap gap-2 items-center mt-2">
+            <input v-model="phoneDraft" type="tel" inputmode="numeric" maxlength="13" class="input !w-48" placeholder="10-digit mobile" />
+            <button type="button" class="btn btn-primary !py-1.5" @click="saveTeacherPhone(t)">Save mobile</button>
+            <button type="button" class="btn btn-ghost !py-1.5" @click="phoneEditFor = null">Cancel</button>
+          </div>
+          <button v-if="canManage && phoneEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="phoneEditFor = t.id; phoneDraft = t.phone || ''; phoneMsg = ''">📱 {{ t.phone ? "Change mobile" : "Add mobile" }}</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove teacher</button>
           <a v-if="teacherWa(t)" :href="teacherWa(t)" target="_blank" rel="noopener" class="btn btn-ghost mt-3 !py-1.5 !text-emerald-600 ml-2">💬 WhatsApp</a>
         </div>
