@@ -94,7 +94,15 @@ function loadOtpWidget() {
           success: () => {},
           failure: () => {},
         });
-        resolve(true);
+        // MSG91 methods init ke kuch der baad expose hote hain —
+        // sendOtp milne tak ruko, warna pehla click fail hota hai.
+        let tries = 0;
+        const wait = () => {
+          if (typeof window.sendOtp === "function") return resolve(true);
+          if (++tries > 50) return resolve(false);
+          setTimeout(wait, 100);
+        };
+        wait();
       } catch { resolve(false); }
     };
     if (window.initSendOTP) { init(); return; }
@@ -112,6 +120,10 @@ function widgetCall(method, arg) {
       window[method](arg, (data) => resolve({ ok: true, data }), (err) => resolve({ ok: false, err }));
     } catch (e) { resolve({ ok: false, err: e }); }
   });
+}
+function widgetErrText(err) {
+  const msg = err?.message || err?.error || err?.msg || (typeof err === "string" ? err : "");
+  return msg ? ` (MSG91: ${String(msg).slice(0, 120)})` : "";
 }
 onMounted(async () => {
   // Phase 46: is tab ki ID ka apna page hai (ya chooser hai) to
@@ -172,7 +184,7 @@ async function sendOtp() {
     if (w.ok) {
       otpSent.value = true;
       notice.value = "OTP sent to your mobile number. It is valid for a few minutes.";
-    } else error.value = "Could not send OTP. Check the number and try again.";
+    } else error.value = "Could not send OTP. Check the number and try again." + widgetErrText(w.err);
     return;
   }
   const r = await api("/auth/parent-otp/request", { method: "POST", body: { phone: phone.value.trim() }, school: false }).catch(() => null);
@@ -228,7 +240,7 @@ async function sendTeacherOtp() {
     if (w.ok) {
       otpSent.value = true;
       notice.value = "OTP sent to your mobile number. It is valid for a few minutes.";
-    } else error.value = "Could not send OTP. Check the number, or use email & password instead.";
+    } else error.value = "Could not send OTP. Check the number and try again." + widgetErrText(w.err);
     return;
   }
   const r = await api("/auth/teacher-otp/request", { method: "POST", body: { phone: phone.value.trim() }, school: false }).catch(() => null);
@@ -238,7 +250,7 @@ async function sendTeacherOtp() {
     otpSent.value = true;
     notice.value = "If this number is registered as a teacher with your school, an OTP has been sent. It is valid for 5 minutes.";
   } else if (r.status === 429) error.value = "Too many attempts. Wait a bit and try again.";
-  else error.value = r.json.error === "INVALID_PHONE" ? "Enter a valid 10-digit mobile number." : "Could not send OTP. Use email & password instead.";
+  else error.value = r.json.error === "INVALID_PHONE" ? "Enter a valid 10-digit mobile number." : "Could not send OTP.";
 }
 
 async function verifyTeacherOtp() {
