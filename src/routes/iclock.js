@@ -2,9 +2,8 @@ import { Router } from "express";
 import express from "express";
 import { prisma } from "../db.js";
 import { normalizeNfcUid, nfcToken } from "../utils/security.js";
-import { processScan, resolveCard } from "../services/attendance.js";
+import { processScan, resolveCard, decideGateDirection } from "../services/attendance.js";
 import { alertGuardiansForScan } from "../services/scanAlerts.js";
-import { localParts, dateOnly } from "../utils/time.js";
 import { deviceSerialReady, deviceCommandsReady, deviceCmdNoReady } from "../utils/deviceCompat.js";
 
 // Phase 78: ADMS / iclock server for gate machines (eSSL K30 Pro family —
@@ -106,15 +105,10 @@ async function resolvePin(schoolId, pin) {
   return { card: null, token: null };
 }
 
-async function autoDirection(schoolId, card, scannedAt, timezone) {
-  const parts = localParts(scannedAt, timezone);
-  const localDate = dateOnly(parts.dateStr);
-  const day = card.ownerType === "STUDENT"
-    ? await prisma.studentAttendance.findUnique({ where: { schoolId_studentId_localDate: { schoolId, studentId: card.studentId, localDate } } })
-    : await prisma.staffAttendance.findUnique({ where: { schoolId_teacherProfileId_localDate: { schoolId, teacherProfileId: card.teacherProfileId, localDate } } });
-  const entered = card.ownerType === "STUDENT" ? day?.entryAt : day?.checkInAt;
-  return entered ? "EXIT" : "ENTRY";
-}
+// Phase 89: direction machine ke status field se nahi, din ke
+// record + policy se banti hai (decideGateDirection). Machine har
+// tap par status 0 (check-in) bhejti hai, isliye pehle har tap
+// ENTRY bankar notification bhej raha tha.
 
 // Stamps arrive as true school-local time since Phase 81 (the machine's
 // own clock is IST now) — they are used exactly as sent.
@@ -128,16 +122,13 @@ async function processAttLog(device, body) {
     if (f.length < 3 || !f[0]) continue;
     const pin = f[0];
     const stamp = `${f[1]} ${f[2] || ""}`;
-    const status = f[3];
     const scannedAt = naiveLocalToUtc(stamp, tz);
     if (!scannedAt) continue;
     seen += 1;
     const { card, token } = await resolvePin(device.schoolId, pin);
     if (!card) continue;
-    let eventType = null;
-    if (status === "0") eventType = "ENTRY";
-    else if (status === "1") eventType = "EXIT";
-    else eventType = await autoDirection(device.schoolId, card, scannedAt, tz);
+    const eventType = await decideGateDirection(device.schoolId, card, scannedAt, tz);
+    if (!eventType) continue; // doosra tap exit time se pehle — ignore, koi notification nahi
     const result = await processScan({
       schoolId: device.schoolId,
       deviceId: device.id,

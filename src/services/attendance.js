@@ -13,7 +13,7 @@
 import { prisma } from "../db.js";
 import { config } from "../config.js";
 import { hashToken } from "../utils/security.js";
-import { localParts, evaluateScan, dateOnly } from "../utils/time.js";
+import { localParts, evaluateScan, dateOnly, hhmmToMinutes } from "../utils/time.js";
 
 const TABLES = {
   STUDENT: {
@@ -45,6 +45,40 @@ async function activePolicy(schoolId, scope) {
   return prisma.attendancePolicy.findFirst({
     where: { schoolId, appliesTo: scope, isActive: true },
   });
+}
+
+// Phase 89 (shakir ka niyam): gate par card/ungli EK baar accept
+// ho — pehla tap ENTRY + parent alert, uske baad exit ke time
+// (policy exitStart) se pehle ke saare tap ignore: na record, na
+// notification. Exit time par tap = EXIT + alert, uske baad ke
+// tap bhi ignore. Machine khud har tap par beep karegi (use
+// program nahi kar sakte), lekin system sirf do baar record
+// karega — entry aur exit.
+// Returns "ENTRY" | "EXIT" | null (ignore).
+export async function decideGateDirection(schoolId, card, scannedAt, timezone) {
+  const kind = card.ownerType;
+  const t = TABLES[kind];
+  const personId = kind === "STUDENT" ? card.studentId : card.teacherProfileId;
+  const parts = localParts(scannedAt, timezone);
+  const localDate = dateOnly(parts.dateStr);
+  const day = await prisma[t.day].findUnique({
+    where:
+      kind === "STUDENT"
+        ? { schoolId_studentId_localDate: { schoolId, studentId: personId, localDate } }
+        : { schoolId_teacherProfileId_localDate: { schoolId, teacherProfileId: personId, localDate } },
+  });
+  const entered = day?.[t.entryField];
+  const exited = day?.[t.exitField];
+  if (!entered && !exited) return "ENTRY";
+  if (exited) return null;
+  // Entry ho chuki, exit baki: exit time se pehle tap ignore.
+  const policy = await activePolicy(schoolId, t.policyScope);
+  if (policy?.exitStart) {
+    return parts.minutes >= hhmmToMinutes(policy.exitStart) ? "EXIT" : null;
+  }
+  // Policy me exit time nahi: entry ke 30 minute ke andar ke tap
+  // ignore, uske baad wala tap exit.
+  return scannedAt.getTime() - new Date(entered).getTime() >= 30 * 60 * 1000 ? "EXIT" : null;
 }
 
 /**

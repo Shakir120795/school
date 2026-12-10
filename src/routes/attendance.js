@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { requireAuth, requireSchool, ADMIN_ROLES } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
-import { processScan, resolveCard } from "../services/attendance.js";
+import { processScan, resolveCard, decideGateDirection } from "../services/attendance.js";
 import { teacherClassIds } from "../services/teacherClasses.js";
 import { alertGuardiansForScan } from "../services/scanAlerts.js";
 import { localParts, dateOnly } from "../utils/time.js";
@@ -75,16 +75,14 @@ async function handleNfcScan(req, res) {
   const personId = kind === "STUDENT" ? card.studentId : card.teacherProfileId;
   let eventType = String(q.eventType || "").toUpperCase();
   if (!["ENTRY", "EXIT"].includes(eventType)) {
-    // Auto direction from today's record (school timezone).
+    // Phase 89: ek din me sirf entry + exit record hote hain;
+    // beech ke tap ignore (na record, na notification).
     const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { timezone: true } });
-    const parts = localParts(new Date(), school?.timezone || "Asia/Kolkata");
-    const localDate = dateOnly(parts.dateStr);
-    const day =
-      kind === "STUDENT"
-        ? await prisma.studentAttendance.findUnique({ where: { schoolId_studentId_localDate: { schoolId, studentId: personId, localDate } } })
-        : await prisma.staffAttendance.findUnique({ where: { schoolId_teacherProfileId_localDate: { schoolId, teacherProfileId: personId, localDate } } });
-    const entered = kind === "STUDENT" ? day?.entryAt : day?.checkInAt;
-    eventType = entered ? "EXIT" : "ENTRY";
+    eventType = await decideGateDirection(schoolId, card, new Date(), school?.timezone || "Asia/Kolkata");
+    if (!eventType) {
+      await prisma.device.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
+      return res.json({ outcome: "IGNORED", reason: "ALREADY_RECORDED_TODAY" });
+    }
   }
 
   await prisma.device.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
