@@ -124,6 +124,9 @@ onMounted(async () => {
   const r = await api("/auth/config", { school: false }).catch(() => null);
   if (r && r.status === 200 && r.json.parentAuthMode) parentMode.value = r.json.parentAuthMode;
   if (r && r.status === 200) teacherOtpAvailable.value = !!r.json.teacherOtp;
+  // Phase 88: teacher login bhi mobile OTP hi hai — OTP service
+  // taiyaar ho to seedha OTP form khule, password form nahi.
+  if (teacherOtpAvailable.value) teacherMode.value = "otp";
   if (r && r.status === 200 && r.json.otpWidget) {
     otpWidget.value = r.json.otpWidget;
     loadOtpWidget();
@@ -150,7 +153,9 @@ const pageNote = computed(() => {
   if (variant === "parent") return parentMode.value === "password"
     ? "Use the login ID & password given by your school office."
     : "Use the mobile number given to your school. No password needed — we send an OTP.";
-  if (variant === "teacher") return "Use the email & password given by your school office.";
+  if (variant === "teacher") return teacherMode.value === "otp"
+    ? "Use the mobile number given to your school. No password needed — we send an OTP."
+    : "Use the email & password given by your school office.";
   if (variant === "school") return "For the school office — the admin and office team sign in with the email & password issued for their school.";
   if (variant === "admin") return "For the platform owner only — this controls every school on Smart School.";
   return "";
@@ -413,7 +418,7 @@ function finishLogin(old) {
         <p v-if="error" class="text-sm text-red-600 mb-3">{{ error }}</p>
         <button class="btn btn-primary w-full !py-3 !text-base" :disabled="busy">{{ busy ? "Please wait…" : otpSent ? "Verify & Login" : "Send OTP" }}</button>
         <button v-if="otpSent" type="button" class="w-full text-sm text-slate-500 mt-3 underline" @click="otpSent = false; code = ''">Change number / Resend</button>
-        <button type="button" class="w-full text-sm text-slate-500 mt-3 underline" @click="teacherMode = 'password'; otpSent = false; code = ''; error = ''; notice = ''">Use email & password instead</button>
+        <button v-if="!teacherOtpAvailable" type="button" class="w-full text-sm text-slate-500 mt-3 underline" @click="teacherMode = 'password'; otpSent = false; code = ''; error = ''; notice = ''">Use email & password instead</button>
       </form>
 
       <!-- TEACHER / SCHOOL / ADMIN -->
@@ -426,7 +431,7 @@ function finishLogin(old) {
         <input v-model="password" type="password" required class="input mb-4" placeholder="••••••••" />
         <p v-if="error" class="text-sm text-red-600 mb-3">{{ error }}</p>
         <button class="btn btn-primary w-full !py-3 !text-base" :disabled="busy">{{ busy ? "Signing in…" : "Sign in" }}</button>
-        <button v-if="variant === 'teacher' && teacherOtpAvailable" type="button" class="w-full text-sm text-brand-700 font-semibold mt-3 underline" @click="teacherMode = 'otp'; error = ''">📱 Login with mobile OTP instead</button>
+        <button v-if="variant === 'teacher' && teacherOtpAvailable && teacherMode === 'password'" type="button" class="w-full text-sm text-brand-700 font-semibold mt-3 underline" @click="teacherMode = 'otp'; error = ''">📱 Login with mobile OTP instead</button>
         <p class="text-xs text-slate-400 mt-3 text-center">{{ t("login.forgot") }}</p>
       </form>
 

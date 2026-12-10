@@ -274,7 +274,10 @@ router.get("/config", (req, res) => {
   // nahi hona chahiye sirf env ki galti se.
   const otpReady = otpProviderReady() || widgetReady();
   return res.json({
-    parentAuthMode: process.env.PARENT_AUTH_MODE === "otp" && otpReady ? "otp" : "password",
+    // Phase 88 (shakir ka faisla): parent login mobile OTP hi hai.
+    // OTP service taiyaar ho to OTP form hi dikhega; password sirf
+    // tab jab OTP service hi na ho, ya env me saaf "password" likha ho.
+    parentAuthMode: otpReady && process.env.PARENT_AUTH_MODE !== "password" ? "otp" : "password",
     teacherOtp: otpReady,
     otpWidget: widgetPublicConfig(),
   });
