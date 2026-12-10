@@ -30,7 +30,8 @@ function otpRouteEnabled(req, res, next) {
   return next();
 }
 
-async function teacherForPhone(phone) {
+// Phase 85: widget OTP route bhi yahi whitelist use karta hai.
+export async function teacherForPhone(phone) {
   const candidates = await prisma.user.findMany({
     where: { phone: { endsWith: phone }, isActive: true },
     include: {

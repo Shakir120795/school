@@ -2,6 +2,7 @@ import express from "express";
 import authRoutes from "./routes/auth.js";
 import parentAuthRoutes from "./routes/parentAuth.js";
 import teacherAuthRoutes from "./routes/teacherAuth.js";
+import otpWidgetRoutes from "./routes/otpWidget.js";
 import schoolRoutes from "./routes/schools.js";
 import attendanceRoutes from "./routes/attendance.js";
 import iclockRoutes from "./routes/iclock.js";
@@ -81,6 +82,7 @@ export function createApp() {
   app.use("/auth", authRoutes);
   app.use("/auth", parentAuthRoutes); // /auth/parent-otp/*
   app.use("/auth", teacherAuthRoutes); // /auth/teacher-otp/* (Phase 83)
+  app.use("/auth", otpWidgetRoutes); // /auth/otp-widget/verify (Phase 85)
   app.use("/schools", schoolRoutes);
   app.use("/", attendanceRoutes); // /attendance/scan + /schools/:id/attendance/*
   app.use("/", iclockRoutes); // /iclock/* ADMS gate devices (Phase 78)

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { login, loginWithOtp, loginWithTeacherOtp, loginWithTotp, api, myRole, myMemberships, currentUser, session, friendlyError } from "../api.js";
+import { login, loginWithOtp, loginWithTeacherOtp, loginWithOtpWidget, loginWithTotp, api, myRole, myMemberships, currentUser, session, friendlyError } from "../api.js";
 import { t, lang, setLang, availableLangs } from "../i18n.js";
 import { installState, promptInstall } from "../install.js";
 import { flavorAllowsLogin } from "../flavor.js";
@@ -75,6 +75,44 @@ const parentMode = ref("password");
 // Phase 83: teacher OTP option sirf tab jab server par MSG91 ready ho.
 const teacherOtpAvailable = ref(false);
 const teacherMode = ref("password"); // "password" | "otp"
+// Phase 85: MSG91 widget config server se aati hai (widgetId +
+// tokenAuth browser ke liye hi hote hain). Widget ho to OTP
+// browser se MSG91 ke through jata hai, hamari UI waisi hi
+// rehti hai (exposeMethods mode, koi popup nahi).
+const otpWidget = ref(null);
+let widgetReadyPromise = null;
+function loadOtpWidget() {
+  if (!otpWidget.value) return Promise.resolve(false);
+  if (widgetReadyPromise) return widgetReadyPromise;
+  widgetReadyPromise = new Promise((resolve) => {
+    const init = () => {
+      try {
+        window.initSendOTP({
+          widgetId: otpWidget.value.widgetId,
+          tokenAuth: otpWidget.value.tokenAuth,
+          exposeMethods: true,
+          success: () => {},
+          failure: () => {},
+        });
+        resolve(true);
+      } catch { resolve(false); }
+    };
+    if (window.initSendOTP) { init(); return; }
+    const s = document.createElement("script");
+    s.src = "https://verify.msg91.com/otp-provider.js";
+    s.onload = init;
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+  return widgetReadyPromise;
+}
+function widgetCall(method, arg) {
+  return new Promise((resolve) => {
+    try {
+      window[method](arg, (data) => resolve({ ok: true, data }), (err) => resolve({ ok: false, err }));
+    } catch (e) { resolve({ ok: false, err: e }); }
+  });
+}
 onMounted(async () => {
   // Phase 46: is tab ki ID ka apna page hai (ya chooser hai) to
   // form dikhane ki jagah seedha dashboard bhej do.
@@ -86,6 +124,10 @@ onMounted(async () => {
   const r = await api("/auth/config", { school: false }).catch(() => null);
   if (r && r.status === 200 && r.json.parentAuthMode) parentMode.value = r.json.parentAuthMode;
   if (r && r.status === 200) teacherOtpAvailable.value = !!r.json.teacherOtp;
+  if (r && r.status === 200 && r.json.otpWidget) {
+    otpWidget.value = r.json.otpWidget;
+    loadOtpWidget();
+  }
 });
 
 // Phase 46: har login page ke neeche dusre logins ka saaf
@@ -116,6 +158,18 @@ const pageNote = computed(() => {
 
 async function sendOtp() {
   busy.value = true; error.value = ""; notice.value = "";
+  if (otpWidget.value) {
+    const digits = phone.value.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) { busy.value = false; error.value = "Enter a valid 10-digit mobile number."; return; }
+    await loadOtpWidget();
+    const w = await widgetCall("sendOtp", `91${digits}`);
+    busy.value = false;
+    if (w.ok) {
+      otpSent.value = true;
+      notice.value = "OTP sent to your mobile number. It is valid for a few minutes.";
+    } else error.value = "Could not send OTP. Check the number and try again.";
+    return;
+  }
   const r = await api("/auth/parent-otp/request", { method: "POST", body: { phone: phone.value.trim() }, school: false }).catch(() => null);
   busy.value = false;
   if (!r) { error.value = "Network error. Try again."; return; }
@@ -129,6 +183,21 @@ async function sendOtp() {
 
 async function verifyOtp() {
   busy.value = true; error.value = "";
+  if (otpWidget.value) {
+    const w = await widgetCall("verifyOtp", code.value.trim());
+    if (!w.ok) { busy.value = false; error.value = "Wrong OTP. Check and try again."; return; }
+    const token = w.data?.message || w.data?.token || w.data;
+    const r = await loginWithOtpWidget(token, "parent");
+    busy.value = false;
+    if (r.status !== 200) {
+      error.value = r.json.error === "NOT_WHITELISTED"
+        ? "This number is not registered with any school. Ask the school office to add your mobile number."
+        : `Login failed (${r.json.error || r.status})`;
+      return;
+    }
+    router.push("/parent");
+    return;
+  }
   const r = await loginWithOtp(phone.value.trim(), code.value.trim());
   busy.value = false;
   if (r.status !== 200) {
@@ -145,6 +214,18 @@ async function verifyOtp() {
 async function sendTeacherOtp() {
   busy.value = true; error.value = ""; notice.value = "";
   pendingSnapshot = snapshotSession();
+  if (otpWidget.value) {
+    const digits = phone.value.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) { busy.value = false; error.value = "Enter a valid 10-digit mobile number."; return; }
+    await loadOtpWidget();
+    const w = await widgetCall("sendOtp", `91${digits}`);
+    busy.value = false;
+    if (w.ok) {
+      otpSent.value = true;
+      notice.value = "OTP sent to your mobile number. It is valid for a few minutes.";
+    } else error.value = "Could not send OTP. Check the number, or use email & password instead.";
+    return;
+  }
   const r = await api("/auth/teacher-otp/request", { method: "POST", body: { phone: phone.value.trim() }, school: false }).catch(() => null);
   busy.value = false;
   if (!r) { error.value = "Network error. Try again."; return; }
@@ -157,6 +238,21 @@ async function sendTeacherOtp() {
 
 async function verifyTeacherOtp() {
   busy.value = true; error.value = "";
+  if (otpWidget.value) {
+    const w = await widgetCall("verifyOtp", code.value.trim());
+    if (!w.ok) { busy.value = false; error.value = "Wrong OTP. Check and try again."; return; }
+    const token = w.data?.message || w.data?.token || w.data;
+    const r = await loginWithOtpWidget(token, "teacher");
+    busy.value = false;
+    if (r.status !== 200) {
+      error.value = r.json.error === "NOT_WHITELISTED"
+        ? "This number is not registered as a teacher. Ask the school office to add your mobile number."
+        : `Login failed (${r.json.error || r.status})`;
+      return;
+    }
+    finishLogin(pendingSnapshot);
+    return;
+  }
   const r = await loginWithTeacherOtp(phone.value.trim(), code.value.trim());
   busy.value = false;
   if (r.status !== 200) {

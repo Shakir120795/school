@@ -283,6 +283,14 @@ export async function loginWithTeacherOtp(phone, code) {
   return r;
 }
 
+// Phase 85: MSG91 widget OTP — browser widget se mila JWT
+// access-token server par verify hota hai, wahi session banata hai.
+export async function loginWithOtpWidget(accessToken, audience) {
+  const r = await raw("/auth/otp-widget/verify", { method: "POST", body: { accessToken, audience }, school: false });
+  if (r.status === 200 && r.json.accessToken) session.establish(r.json);
+  return r;
+}
+
 // Phase 61 (audit UX): server ke raw error CODE (ADMISSION_NO_TAKEN
 // jaise) user ko kabhi na dikhen — jahan code ka saaf matlab hai
 // wahan aam bhasha, warna khali string (caller apna fallback de).

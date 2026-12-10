@@ -39,7 +39,8 @@ function otpRouteEnabled(req, res, next) {
   return next();
 }
 
-async function ensureParentAccount(guardians) {
+// Phase 85: widget OTP route bhi yahi account-linking use karta hai.
+export async function ensureParentAccount(guardians) {
   // One account per phone: reuse the account any guardian row already
   // points at, else the placeholder-email account for this phone,
   // else create it.

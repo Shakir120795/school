@@ -12,6 +12,7 @@ import {
 } from "../services/totp.js";
 import { totpTableReady, enabledTotpFor } from "../utils/totpCompat.js";
 import { otpProviderReady } from "../services/otp.js";
+import { widgetReady, widgetPublicConfig } from "../services/msg91Widget.js";
 
 // Brute-force guard: 10 login attempts per minute per IP+email.
 const loginLimiter = rateLimit({
@@ -267,9 +268,15 @@ router.post(
 // Phase 83: teacherOtp tab true jab MSG91 asal me ready ho —
 // teacher login page tabhi OTP wala option dikhata hai.
 router.get("/config", (req, res) => {
+  // Phase 85: OTP tabhi jab asal provider ready ho (Flow template
+  // YA widget keys) — warna parent page password par hi rehta
+  // hai, chahe PARENT_AUTH_MODE=otp set ho. Login kabhi band
+  // nahi hona chahiye sirf env ki galti se.
+  const otpReady = otpProviderReady() || widgetReady();
   return res.json({
-    parentAuthMode: process.env.PARENT_AUTH_MODE === "otp" ? "otp" : "password",
-    teacherOtp: otpProviderReady(),
+    parentAuthMode: process.env.PARENT_AUTH_MODE === "otp" && otpReady ? "otp" : "password",
+    teacherOtp: otpReady,
+    otpWidget: widgetPublicConfig(),
   });
 });
 
