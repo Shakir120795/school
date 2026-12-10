@@ -21,6 +21,7 @@ import supportRoutes from "./routes/support.js";
 import platformRoutes from "./routes/platform.js";
 import analyticsRoutes from "./routes/analytics.js";
 import { rateLimit } from "./middleware/rateLimit.js";
+import { directAccessGuard } from "./middleware/directAccess.js";
 import { processOutboxOnce } from "./services/outbox.js";
 import { errorHandler } from "./utils/http.js";
 
@@ -35,6 +36,10 @@ export function createApp() {
   // (X-Forwarded-For ka pehla) banta hai — limit ab per-user hai.
   // Global API limiter (600/min) par bhi yahi asar tha.
   app.set("trust proxy", 1);
+  // Security (10 Dec 2026): direct-to-8081 internet traffic may only
+  // reach /iclock (attendance machines at every school); the rest of
+  // the API is HTTPS-via-nginx only. See middleware/directAccess.js.
+  app.use(directAccessGuard);
   // CORS for the web app (Phase 3). Origins are allow-listed via CORS_ORIGINS
   // (comma-separated); default covers local Vite dev/preview.
   // Phase 42: the native apps (Capacitor) always run on the local
