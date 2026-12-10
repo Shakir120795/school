@@ -886,7 +886,7 @@ router.post("/platform/schools/:schoolId/members/:membershipId/view-as", asyncRo
     return res.status(400).json({ error: "MEMBER_NOT_ACTIVE" });
   }
   const user = membership.user;
-  const [refreshToken, memberships] = await Promise.all([
+  const [{ refreshToken, sessionId }, memberships] = await Promise.all([
     issueSession(req, user),
     prisma.schoolMembership.findMany({
       where: { userId: user.id, status: "ACTIVE" },
@@ -905,7 +905,7 @@ router.post("/platform/schools/:schoolId/members/:membershipId/view-as", asyncRo
     },
   });
   return res.json({
-    accessToken: signAccessToken(user),
+    accessToken: signAccessToken(user, sessionId),
     refreshToken,
     user: publicUser(user),
     memberships,

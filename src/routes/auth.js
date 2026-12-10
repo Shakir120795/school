@@ -37,7 +37,7 @@ const router = Router();
 export async function issueSession(req, user) {
   const refreshToken = randomToken();
   const expiresAt = new Date(Date.now() + config.refreshTokenTtlDays * 86400_000);
-  await prisma.authSession.create({
+  const session = await prisma.authSession.create({
     data: {
       userId: user.id,
       refreshTokenHash: hashToken(refreshToken),
@@ -46,7 +46,9 @@ export async function issueSession(req, user) {
       expiresAt,
     },
   });
-  return refreshToken;
+  // Phase 84: sessionId access token me jata hai (sid claim) taaki
+  // revoke turant asar kare.
+  return { refreshToken, sessionId: session.id };
 }
 
 export function publicUser(u) {
@@ -56,7 +58,7 @@ export function publicUser(u) {
 // Shared tail of every password/OTP/TOTP login: session + memberships
 // in the exact shape the web account book expects.
 export async function finishLogin(req, res, user) {
-  const [refreshToken, memberships] = await Promise.all([
+  const [{ refreshToken, sessionId }, memberships] = await Promise.all([
     issueSession(req, user),
     prisma.schoolMembership.findMany({
       where: { userId: user.id, status: "ACTIVE" },
@@ -64,7 +66,7 @@ export async function finishLogin(req, res, user) {
     }),
   ]);
   return res.json({
-    accessToken: signAccessToken(user),
+    accessToken: signAccessToken(user, sessionId),
     refreshToken,
     user: publicUser(user),
     memberships,
@@ -224,6 +226,12 @@ router.post(
         backupCodeHashes: JSON.stringify(backupCodes.map(hashBackupCode)),
       },
     });
+    // Phase 84: 2FA on hote hi purane (bina-code wale) sessions maro —
+    // sirf ye wala session zinda rahe jisne abhi code diya hai.
+    await prisma.authSession.updateMany({
+      where: { userId: req.user.id, revokedAt: null, ...(req.sessionId ? { id: { not: req.sessionId } } : {}) },
+      data: { revokedAt: new Date() },
+    });
     // Backup codes sirf is ek response me dikhte hain — dobara kabhi nahi.
     return res.json({ ok: true, backupCodes });
   })
@@ -244,6 +252,11 @@ router.post(
     const codeOk = verifyTotp(row.secret, req.body?.code) || hashes.includes(hashBackupCode(req.body?.code));
     if (!codeOk) return res.status(401).json({ error: "TOTP_INVALID" });
     await prisma.userTotp.delete({ where: { userId: req.user.id } });
+    // Phase 84: pehchan badli to baki sessions bhi turant band.
+    await prisma.authSession.updateMany({
+      where: { userId: req.user.id, revokedAt: null, ...(req.sessionId ? { id: { not: req.sessionId } } : {}) },
+      data: { revokedAt: new Date() },
+    });
     return res.json({ ok: true });
   })
 );
@@ -294,13 +307,13 @@ router.post(
         data: { rotatedAt: null },
       });
       if (consumed.count !== 1) return res.status(401).json({ error: "INVALID_REFRESH_TOKEN" });
-      const graceRefresh = await issueSession(req, session.user);
-      return res.json({ accessToken: signAccessToken(session.user), refreshToken: graceRefresh });
+      const grace = await issueSession(req, session.user);
+      return res.json({ accessToken: signAccessToken(session.user, grace.sessionId), refreshToken: grace.refreshToken });
     }
     // Rotate: revoke the used session and issue a fresh pair.
     await prisma.authSession.update({ where: { id: session.id }, data: { revokedAt: new Date(), rotatedAt: new Date() } });
-    const newRefresh = await issueSession(req, session.user);
-    return res.json({ accessToken: signAccessToken(session.user), refreshToken: newRefresh });
+    const rotated = await issueSession(req, session.user);
+    return res.json({ accessToken: signAccessToken(session.user, rotated.sessionId), refreshToken: rotated.refreshToken });
   })
 );
 

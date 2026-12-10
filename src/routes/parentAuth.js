@@ -102,7 +102,7 @@ router.post(
     const user = await ensureParentAccount(r.guardians);
     if (!user.isActive) return res.status(401).json({ error: "ACCOUNT_INACTIVE" });
     const refreshToken = randomToken();
-    await prisma.authSession.create({
+    const session = await prisma.authSession.create({
       data: {
         userId: user.id,
         refreshTokenHash: hashToken(refreshToken),
@@ -116,7 +116,7 @@ router.post(
       select: { id: true, schoolId: true, role: true },
     });
     return res.json({
-      accessToken: signAccessToken(user),
+      accessToken: signAccessToken(user, session.id),
       refreshToken,
       user: { id: user.id, email: user.email, phone: user.phone, fullName: user.fullName, isPlatformAdmin: user.isPlatformAdmin },
       memberships,
