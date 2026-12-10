@@ -1,5 +1,5 @@
 import { prisma } from "../db.js";
-import { deviceCommandsReady, cardUidValueReady } from "../utils/deviceCompat.js";
+import { deviceCommandsReady, cardUidValueReady, cardPurposeReady } from "../utils/deviceCompat.js";
 
 // Phase 78: app -> gate device sync (the locked two-way design). When a card
 // is linked or a staff fingerprint PIN is set in the app, a ZKTeco/ADMS user
@@ -75,20 +75,44 @@ export async function queueFullSync(schoolId, deviceId) {
   let queued = 0;
   let skipped = 0;
   if (await cardUidValueReady()) {
-    const rows = await prisma.$queryRaw`
-      SELECT c."uidValue" AS pin, c."ownerType" AS kind,
-             s."fullName" AS student_name, t."displayName" AS teacher_name
-      FROM "CardCredential" c
-      LEFT JOIN "Student" s ON s."id" = c."studentId"
-      LEFT JOIN "TeacherProfile" t ON t."id" = c."teacherProfileId"
-      WHERE c."schoolId" = ${schoolId} AND c."kind" = 'NFC' AND c."status" = 'ACTIVE'`;
+    const withPurpose = await cardPurposeReady();
+    const rows = withPurpose
+      ? await prisma.$queryRaw`
+          SELECT c."uidValue" AS pin, c."ownerType" AS kind, c."purpose" AS purpose,
+                 c."teacherProfileId" AS teacher_id,
+                 s."fullName" AS student_name, t."displayName" AS teacher_name
+          FROM "CardCredential" c
+          LEFT JOIN "Student" s ON s."id" = c."studentId"
+          LEFT JOIN "TeacherProfile" t ON t."id" = c."teacherProfileId"
+          WHERE c."schoolId" = ${schoolId} AND c."kind" = 'NFC' AND c."status" = 'ACTIVE'`
+      : await prisma.$queryRaw`
+          SELECT c."uidValue" AS pin, c."ownerType" AS kind, NULL AS purpose,
+                 c."teacherProfileId" AS teacher_id,
+                 s."fullName" AS student_name, t."displayName" AS teacher_name
+          FROM "CardCredential" c
+          LEFT JOIN "Student" s ON s."id" = c."studentId"
+          LEFT JOIN "TeacherProfile" t ON t."id" = c."teacherProfileId"
+          WHERE c."schoolId" = ${schoolId} AND c."kind" = 'NFC' AND c."status" = 'ACTIVE'`;
+    // Phase 87: teacher ki PIN row + CARD row EK machine-user hai
+    // (PIN=pin, Card=cardNo). Sirf card ho to card number hi PIN.
+    const staffByTeacher = new Map();
     for (const r of rows) {
       if (!r.pin) { skipped += 1; continue; }
-      const isStudent = r.kind === "STUDENT";
+      if (r.kind === "STUDENT") {
+        await queue(schoolId, deviceId, userUpsertCommand({ pin: r.pin, name: r.student_name, cardNo: r.pin }));
+        queued += 1;
+      } else {
+        const cur = staffByTeacher.get(r.teacher_id) || { name: r.teacher_name, pin: null, cardNo: null };
+        if (r.purpose === "CARD") cur.cardNo = r.pin;
+        else cur.pin = r.pin;
+        staffByTeacher.set(r.teacher_id, cur);
+      }
+    }
+    for (const s of staffByTeacher.values()) {
       await queue(schoolId, deviceId, userUpsertCommand({
-        pin: r.pin,
-        name: isStudent ? r.student_name : r.teacher_name,
-        cardNo: isStudent ? r.pin : "",
+        pin: s.pin || s.cardNo,
+        name: s.name,
+        cardNo: s.cardNo || "",
       }));
       queued += 1;
     }

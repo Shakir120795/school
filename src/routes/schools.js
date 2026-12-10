@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { requireAuth, requireSchool, ADMIN_ROLES } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, randomToken, hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
-import { deviceSerialReady, cardUidValueReady } from "../utils/deviceCompat.js";
+import { deviceSerialReady, cardUidValueReady, cardPurposeReady } from "../utils/deviceCompat.js";
 import { queueUserUpsert, queueUserDelete, queueFullSync } from "../services/deviceSync.js";
 
 // Phase 78 helpers: the card number itself (uidValue) is kept next to the
@@ -18,6 +18,35 @@ async function readCardUidValue(cardId) {
     const rows = await prisma.$queryRaw`SELECT "uidValue" AS v FROM "CardCredential" WHERE "id" = ${cardId} LIMIT 1`;
     return rows[0]?.v || null;
   } catch { return null; }
+}
+
+// Phase 87: teacher ke paas fingerprint PIN bhi, RFID card bhi —
+// dono ek hi machine-user par (PIN=pin, Card=cardNo). purpose
+// column batata hai kaunsi credential row kis kaam ki hai;
+// purani staff row (purpose null) PIN hi maani jati hai.
+async function setCardPurpose(cardId, purpose) {
+  if (!(await cardPurposeReady())) return;
+  try { await prisma.$executeRaw`UPDATE "CardCredential" SET "purpose" = ${purpose} WHERE "id" = ${cardId}`; } catch { /* sync aid only */ }
+}
+async function teacherDeviceCreds(schoolId, teacherProfileId) {
+  const out = { pin: null, pinCardId: null, cardNo: null, cardId: null };
+  if (!(await cardUidValueReady())) return out;
+  const withPurpose = await cardPurposeReady();
+  const rows = withPurpose
+    ? await prisma.$queryRaw`
+        SELECT "id", "uidValue" AS v, "purpose" AS p FROM "CardCredential"
+        WHERE "schoolId" = ${schoolId} AND "teacherProfileId" = ${teacherProfileId}
+          AND "kind" = 'NFC' AND "status" = 'ACTIVE'`
+    : await prisma.$queryRaw`
+        SELECT "id", "uidValue" AS v, NULL AS p FROM "CardCredential"
+        WHERE "schoolId" = ${schoolId} AND "teacherProfileId" = ${teacherProfileId}
+          AND "kind" = 'NFC' AND "status" = 'ACTIVE'`;
+  for (const r of rows) {
+    if (!r.v) continue;
+    if (r.p === "CARD") { out.cardNo = r.v; out.cardId = r.id; }
+    else { out.pin = r.v; out.pinCardId = r.id; }
+  }
+  return out;
 }
 import { normalizePhone } from "../services/otp.js";
 import { parseRemoval, softRemoveMember, removedMembers } from "../utils/memberRemoval.js";
@@ -1181,10 +1210,35 @@ router.get(
       orderBy: { displayName: "asc" },
     });
     const isParent = req.membership.role === "PARENT";
+    // Phase 87: fingerprint PIN / RFID card hai ya nahi (sirf
+    // last-4, staff ko) — teacher card par status dikhane ke liye.
+    const credByTeacher = new Map();
+    if (!isParent && (await cardUidValueReady())) {
+      const withPurpose = await cardPurposeReady();
+      const rows = withPurpose
+        ? await prisma.$queryRaw`
+            SELECT "teacherProfileId" AS tid, "uidLast4" AS last4, "purpose" AS p
+            FROM "CardCredential"
+            WHERE "schoolId" = ${req.params.schoolId} AND "ownerType" = 'STAFF'
+              AND "kind" = 'NFC' AND "status" = 'ACTIVE'`
+        : await prisma.$queryRaw`
+            SELECT "teacherProfileId" AS tid, "uidLast4" AS last4, NULL AS p
+            FROM "CardCredential"
+            WHERE "schoolId" = ${req.params.schoolId} AND "ownerType" = 'STAFF'
+              AND "kind" = 'NFC' AND "status" = 'ACTIVE'`;
+      for (const r of rows) {
+        const cur = credByTeacher.get(r.tid) || {};
+        if (r.p === "CARD") cur.cardLast4 = r.last4;
+        else cur.pinLast4 = r.last4;
+        credByTeacher.set(r.tid, cur);
+      }
+    }
     return res.json({
       teachers: teachers.map(({ membership, ...t }) => ({
         ...t,
         phone: isParent ? null : membership?.user?.phone || null,
+        pinLast4: credByTeacher.get(t.id)?.pinLast4 || null,
+        cardLast4: credByTeacher.get(t.id)?.cardLast4 || null,
       })),
     });
   })
@@ -1467,22 +1521,22 @@ router.post(
     const tokenHash = hashToken(nfcToken(pin));
     const existing = await prisma.cardCredential.findUnique({ where: { tokenHash } });
     if (existing && existing.schoolId !== schoolId) return res.status(409).json({ error: "PIN_IN_USE" });
+    // Phase 87: teacher ka RFID card alag row hai — PIN badalne se
+    // card nahi marna chahiye, aur sync me card number saath jaye.
+    const creds = await teacherDeviceCreds(schoolId, teacher.id);
     if (existing && existing.status === "ACTIVE") {
       if (existing.teacherProfileId !== teacher.id) return res.status(409).json({ error: "PIN_IN_USE" });
       await storeCardUidValue(existing.id, pin);
-      await queueUserUpsert(schoolId, { pin, name: teacher.displayName, cardNo: "" });
+      await setCardPurpose(existing.id, "PIN");
+      await queueUserUpsert(schoolId, { pin, name: teacher.displayName, cardNo: creds.cardNo || "" });
       return res.json({ card: { id: existing.id, kind: "NFC", status: existing.status, uidLast4: existing.uidLast4 }, alreadySet: true });
     }
-    const others = await prisma.cardCredential.findMany({
-      where: { schoolId, teacherProfileId: teacher.id, kind: "NFC", status: "ACTIVE", ...(existing ? { NOT: { id: existing.id } } : {}) },
-      select: { id: true },
-    });
-    const othersPins = [];
-    for (const o of others) { const p = await readCardUidValue(o.id); if (p) othersPins.push(p); }
+    const oldPinRowId = creds.pinCardId && creds.pinCardId !== existing?.id ? creds.pinCardId : null;
+    const othersPins = oldPinRowId && creds.pin ? [creds.pin] : [];
     const card = await prisma.$transaction(async (tx) => {
-      if (others.length) {
+      if (oldPinRowId) {
         await tx.cardCredential.updateMany({
-          where: { id: { in: others.map((c) => c.id) } },
+          where: { id: oldPinRowId },
           data: { status: "REPLACED", revokedAt: new Date(), revokeReason: "replaced by a new fingerprint PIN" },
         });
       }
@@ -1497,8 +1551,72 @@ router.post(
       });
     });
     await storeCardUidValue(card.id, pin);
+    await setCardPurpose(card.id, "PIN");
     for (const p of othersPins) await queueUserDelete(schoolId, p);
-    await queueUserUpsert(schoolId, { pin, name: teacher.displayName, cardNo: "" });
+    await queueUserUpsert(schoolId, { pin, name: teacher.displayName, cardNo: creds.cardNo || "" });
+    return res.status(201).json({ card: { id: card.id, kind: "NFC", status: card.status, uidLast4: card.uidLast4 } });
+  })
+);
+
+// Phase 87: teacher ka RFID card bhi — fingerprint ke saath-saath.
+// School jo best lage wo use kare: card tap ya ungli, dono se
+// entry/exit record hota hai. Card printed ID card par chhapa
+// number hai (baccho jaisa hi).
+router.post(
+  "/:schoolId/staff-card",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const missing = requireFields(req.body, ["teacherProfileId", "cardNo"]);
+    if (missing) return res.status(400).json({ error: "MISSING_FIELDS", missing });
+    if (!(await cardPurposeReady())) {
+      return res.status(503).json({ error: "DB_UPDATE_NEEDED", message: "Console se Database Update chalao, phir card link hoga." });
+    }
+    const cardNo = String(req.body.cardNo || "").trim();
+    if (!/^\d{6,12}$/.test(cardNo)) return res.status(400).json({ error: "INVALID_CARD_NO" });
+    const schoolId = req.params.schoolId;
+    const teacher = await prisma.teacherProfile.findFirst({ where: { id: req.body.teacherProfileId, schoolId } });
+    if (!teacher) return res.status(404).json({ error: "TEACHER_NOT_FOUND" });
+    const tokenHash = hashToken(nfcToken(cardNo));
+    const existing = await prisma.cardCredential.findUnique({ where: { tokenHash } });
+    if (existing && existing.schoolId !== schoolId) return res.status(409).json({ error: "CARD_IN_USE" });
+    const creds = await teacherDeviceCreds(schoolId, teacher.id);
+    if (existing && existing.status === "ACTIVE") {
+      if (existing.teacherProfileId !== teacher.id) return res.status(409).json({ error: "CARD_IN_USE" });
+      await storeCardUidValue(existing.id, cardNo);
+      await setCardPurpose(existing.id, "CARD");
+      await queueUserUpsert(schoolId, { pin: creds.pin || cardNo, name: teacher.displayName, cardNo });
+      return res.json({ card: { id: existing.id, kind: "NFC", status: existing.status, uidLast4: existing.uidLast4 }, alreadyLinked: true });
+    }
+    const oldCardRowId = creds.cardId && creds.cardId !== existing?.id ? creds.cardId : null;
+    const card = await prisma.$transaction(async (tx) => {
+      if (oldCardRowId) {
+        await tx.cardCredential.updateMany({
+          where: { id: oldCardRowId },
+          data: { status: "REPLACED", revokedAt: new Date(), revokeReason: "replaced by a new staff card" },
+        });
+      }
+      if (existing) {
+        return tx.cardCredential.update({
+          where: { id: existing.id },
+          data: { studentId: null, teacherProfileId: teacher.id, ownerType: "STAFF", status: "ACTIVE", issuedAt: new Date(), revokedAt: null, revokeReason: null, uidLast4: cardNo.slice(-4) },
+        });
+      }
+      return tx.cardCredential.create({
+        data: { schoolId, ownerType: "STAFF", teacherProfileId: teacher.id, tokenHash, kind: "NFC", uidLast4: cardNo.slice(-4) },
+      });
+    });
+    await storeCardUidValue(card.id, cardNo);
+    await setCardPurpose(card.id, "CARD");
+    // PIN hai to machine-user PIN par hi rahega, card usi par
+    // judega. PIN nahi hai to card number hi machine identity hai
+    // (baccho jaisa) — baad me PIN set ho to purana user hat jayega.
+    if (creds.pin) {
+      await queueUserUpsert(schoolId, { pin: creds.pin, name: teacher.displayName, cardNo });
+    } else {
+      if (creds.cardNo && creds.cardNo !== cardNo) await queueUserDelete(schoolId, creds.cardNo);
+      await queueUserUpsert(schoolId, { pin: cardNo, name: teacher.displayName, cardNo });
+    }
     return res.status(201).json({ card: { id: card.id, kind: "NFC", status: card.status, uidLast4: card.uidLast4 } });
   })
 );

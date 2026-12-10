@@ -6,7 +6,7 @@ import { prisma } from "../db.js";
 // of 500ing: no serial column -> devices simply never match a school; no
 // uidValue column -> card numbers are not kept for device sync; no command
 // table -> sync queueing is a no-op.
-const cache = { serial: null, uidValue: null, commands: null, cmdNo: null };
+const cache = { serial: null, uidValue: null, commands: null, cmdNo: null, purpose: null };
 
 async function hasColumn(table, column) {
   try {
@@ -52,4 +52,17 @@ export async function deviceCommandsReady() {
 export async function deviceCmdNoReady() {
   if (cache.cmdNo === null) cache.cmdNo = await hasColumn("DeviceCommand", "cmdNo");
   return cache.cmdNo;
+}
+
+// Phase 87: teacher ke paas dono ho sakte hain — fingerprint PIN
+// bhi, RFID card bhi. CardCredential.purpose ('PIN' | 'CARD')
+// batata hai kaunsi row kis kaam ki hai. Column na ho to staff
+// card link band rehta hai (503), PIN wala purana rasta chalta hai.
+export async function cardPurposeReady() {
+  if (cache.purpose === null) cache.purpose = await hasColumn("CardCredential", "purpose");
+  return cache.purpose;
+}
+
+export function resetDeviceProbes() {
+  for (const k of Object.keys(cache)) cache[k] = null;
 }

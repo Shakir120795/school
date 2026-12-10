@@ -438,6 +438,63 @@ async function saveTeacherPhone(t) {
   }
 }
 
+// Phase 87: teacher ke dono raste — fingerprint PIN bhi, RFID
+// card bhi. School jo best lage wo use kare.
+const cardEditFor = ref(null);
+const cardDraft = ref("");
+async function saveTeacherCard(t) {
+  const digits = cardDraft.value.replace(/\D/g, "");
+  if (digits.length < 6) { phoneMsg.value = "Card par chhapa poora number daalo."; return; }
+  const r = await api(`/schools/${sid}/staff-card`, { method: "POST", body: { teacherProfileId: t.id, cardNo: digits } });
+  if (r.status === 200 || r.status === 201) {
+    t.cardLast4 = digits.slice(-4);
+    cardEditFor.value = null;
+    phoneMsg.value = `${t.displayName} ka card link ho gaya — machine par sync ho jayega, tap se entry/exit chalega.`;
+  } else if (r.json?.error === "DB_UPDATE_NEEDED") {
+    phoneMsg.value = "Pehle owner Console se Database Update chalao, phir card link hoga.";
+  } else if (r.json?.error === "CARD_IN_USE") {
+    phoneMsg.value = "Ye card number pehle se kisi aur ke naam hai.";
+  } else {
+    phoneMsg.value = `Card link nahi hua (${r.json?.error || r.status}).`;
+  }
+}
+function printTeacherCards(list) {
+  const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const cards = list.map((t) => {
+    const subjects = [...new Set((t.classAssignments || []).map((a) => a.subject?.name).filter(Boolean))].join(", ");
+    const classes = [...new Set((t.classAssignments || []).map((a) => className(a.classroomId)))].join(", ");
+    const initials = t.displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    return `<div class="card">
+      <div class="head"><div class="school">${esc(schoolName.value)}</div><div class="tag">TEACHER ID CARD</div></div>
+      <div class="body">
+        ${t.photoUrl ? `<img class="photo" src="${esc(t.photoUrl)}">` : `<div class="photo initials">${esc(initials)}</div>`}
+        <div class="info">
+          <div class="name">${esc(t.displayName)}</div>
+          ${subjects ? `<div class="row"><span>Subject</span>${esc(subjects)}</div>` : ""}
+          ${classes ? `<div class="row"><span>Classes</span>${esc(classes)}</div>` : ""}
+          ${t.phone ? `<div class="row"><span>Mobile</span>${esc(t.phone)}</div>` : ""}
+          ${t.cardLast4 ? `<div class="row"><span>Card</span>••••${esc(t.cardLast4)}</div>` : ""}
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Teacher ID Cards — ${esc(schoolName.value)}</title>
+  <style>
+    body{font-family:system-ui,sans-serif;margin:16px;display:flex;flex-wrap:wrap;gap:16px}
+    .card{width:340px;height:214px;border:2px solid #0b2e3f;border-radius:16px;overflow:hidden;page-break-inside:avoid}
+    .head{background:#0b2e3f;color:#fff;padding:8px 14px;display:flex;justify-content:space-between;align-items:center}
+    .school{font-weight:800;font-size:15px}.tag{font-size:10px;letter-spacing:2px;opacity:.8}
+    .body{display:flex;gap:14px;padding:14px}
+    .photo{width:84px;height:104px;object-fit:cover;border-radius:10px;background:#e2e8f0}
+    .initials{display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;color:#0b2e3f}
+    .name{font-size:19px;font-weight:800;margin-bottom:6px}
+    .row{font-size:13px;margin:3px 0}.row span{display:inline-block;width:58px;color:#64748b;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+    @media print{body{margin:0}}
+  </style></head><body>${cards}<script>window.onload=()=>window.print()<\/script></body></html>`;
+  const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  window.open(url, "_blank");
+}
+
 // Phase 38: alag Guardians tab khatam — child aur parents EK hi
 // view me hain. Har student card par uske father/mother/guardian
 // ka naam + mobile pehle se dikhta hai, aur students search
@@ -627,7 +684,10 @@ async function saveTeacherPhone(t) {
       </div>
 
       <div class="card mb-4">
-        <input v-model="teacherQuery" class="input" placeholder="Search teacher by name…" />
+        <div class="flex flex-wrap gap-2">
+          <input v-model="teacherQuery" class="input flex-1 min-w-[200px]" placeholder="Search teacher by name…" />
+          <button v-if="canManage && teachers.length" type="button" class="btn btn-ghost" @click="printTeacherCards(teachers)">🖨 Sabke ID card print</button>
+        </div>
         <p v-if="loading" class="text-sm text-slate-400 mt-2 animate-pulse">Loading teachers…</p>
         <p v-else-if="!filteredTeachers.length" class="text-sm text-slate-400 mt-2">{{ teachers.length ? "No teachers match your search." : "No teachers yet." }}</p>
       </div>
@@ -651,7 +711,20 @@ async function saveTeacherPhone(t) {
             <button type="button" class="btn btn-primary !py-1.5" @click="saveTeacherPhone(t)">Save mobile</button>
             <button type="button" class="btn btn-ghost !py-1.5" @click="phoneEditFor = null">Cancel</button>
           </div>
+          <div class="text-sm mt-1 flex flex-wrap gap-x-3">
+            <span v-if="t.pinLast4">👆 Fingerprint PIN ••••{{ t.pinLast4 }}</span>
+            <span v-else class="text-slate-400">👆 Fingerprint PIN nahi set</span>
+            <span v-if="t.cardLast4">🪪 Card ••••{{ t.cardLast4 }}</span>
+            <span v-else class="text-slate-400">🪪 Card nahi link</span>
+          </div>
+          <div v-if="canManage && cardEditFor === t.id" class="flex flex-wrap gap-2 items-center mt-2">
+            <input v-model="cardDraft" type="text" inputmode="numeric" maxlength="12" class="input !w-52" placeholder="Card par chhapa number" />
+            <button type="button" class="btn btn-primary !py-1.5" @click="saveTeacherCard(t)">Link card</button>
+            <button type="button" class="btn btn-ghost !py-1.5" @click="cardEditFor = null">Cancel</button>
+          </div>
           <button v-if="canManage && phoneEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="phoneEditFor = t.id; phoneDraft = t.phone || ''; phoneMsg = ''">📱 {{ t.phone ? "Change mobile" : "Add mobile" }}</button>
+          <button v-if="canManage && cardEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="cardEditFor = t.id; cardDraft = ''; phoneMsg = ''">🪪 {{ t.cardLast4 ? "Change card" : "Link card" }}</button>
+          <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="printTeacherCards([t])">🖨 ID card</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove teacher</button>
           <a v-if="teacherWa(t)" :href="teacherWa(t)" target="_blank" rel="noopener" class="btn btn-ghost mt-3 !py-1.5 !text-emerald-600 ml-2">💬 WhatsApp</a>
         </div>
