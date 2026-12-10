@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { api, session, fmtDate, friendlyError } from "../api.js";
+import AttendanceCalendar from "../components/AttendanceCalendar.vue";
 
 const route = useRoute();
 const sid = session.schoolId;
@@ -94,6 +95,11 @@ onMounted(async () => {
           <span class="chip bg-purple-100 text-purple-700">Half day {{ hist.summary.halfDay }}</span>
           <span class="chip bg-slate-100 text-slate-500">{{ hist.summary.marked }} days marked</span>
         </div>
+      </div>
+
+      <div class="card mb-4">
+        <div class="font-semibold mb-2">Calendar — tap any date</div>
+        <AttendanceCalendar :days="hist.days" />
       </div>
 
       <div v-if="hist.months.length" class="card mb-4">
