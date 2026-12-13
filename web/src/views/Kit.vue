@@ -7,15 +7,19 @@
 import { computed, onMounted, ref } from "vue";
 import { api, session } from "../api.js";
 
+// Phase 102: ID Card + Tie + Belt mandatory — teeno tick = kit
+// issued. Baaki optional (har school sab nahi deta).
 const KIT = [
-  { key: "idCard", label: "ID Card", emoji: "🪪" },
-  { key: "tie", label: "Tie", emoji: "👔" },
-  { key: "belt", label: "Belt", emoji: "🎗️" },
+  { key: "idCard", label: "ID Card", emoji: "🪪", mandatory: true },
+  { key: "tie", label: "Tie", emoji: "👔", mandatory: true },
+  { key: "belt", label: "Belt", emoji: "🎗️", mandatory: true },
   { key: "cap", label: "Cap", emoji: "🧢" },
   { key: "bag", label: "Bag", emoji: "🎒" },
   { key: "books", label: "Books", emoji: "📚" },
   { key: "dress", label: "Dress", emoji: "👕" },
 ];
+const MANDATORY = KIT.filter((k) => k.mandatory).map((k) => k.key);
+const kitIssued = (s) => s.kit && MANDATORY.every((k) => s.kit[k]);
 const students = ref([]);
 const classes = ref([]);
 const classFilter = ref("");
@@ -45,7 +49,37 @@ const itemStats = computed(() => KIT.map((k) => {
   const got = inClass.value.filter((s) => s.kit && s.kit[k.key]).length;
   return { ...k, got, total: inClass.value.length, pending: inClass.value.length - got };
 }));
-const fullKitCount = computed(() => inClass.value.filter((s) => s.kit && KIT.every((k) => s.kit[k.key])).length);
+const fullKitCount = computed(() => inClass.value.filter(kitIssued).length);
+// Phase 102: prices + auto hisab — amount = tick items ke price,
+// due = amount - paid.
+const prices = ref({});
+const priceInputs = ref({});
+const isAdmin = ["SCHOOL_ADMIN", "PRINCIPAL"].includes(session.membership?.role);
+const rs = (paise) => `₹${Math.round((paise || 0) / 100).toLocaleString("en-IN")}`;
+const kitAmount = (s) => (s.kit ? KIT.reduce((a, k) => a + (s.kit[k.key] ? (prices.value[k.key] || 0) : 0), 0) : 0);
+const kitDue = (s) => Math.max(0, kitAmount(s) - (s.kitPaidPaise || 0));
+const moneyTotals = computed(() => ({
+  amount: inClass.value.reduce((a, s) => a + kitAmount(s), 0),
+  paid: inClass.value.reduce((a, s) => a + Math.min(s.kitPaidPaise || 0, kitAmount(s)), 0),
+  due: inClass.value.reduce((a, s) => a + kitDue(s), 0),
+}));
+async function savePrices() {
+  const body = {};
+  for (const k of KIT) body[k.key] = Math.round((Number(priceInputs.value[k.key]) || 0) * 100);
+  const r = await api(`/schools/${session.schoolId}/kit/prices`, { method: "PUT", body: { prices: body } });
+  if (r.ok) { prices.value = body; msg.value = "✓ Kit prices saved — every student's amount updated automatically."; }
+  else msg.value = "Prices could not be saved. Run Apply database updates from the owner Console first.";
+}
+async function collectKit(s) {
+  const due = kitDue(s);
+  const input = window.prompt(`Kit payment from ${s.fullName} (due ${rs(due)}). Amount in ₹:`, String(Math.round(due / 100)));
+  if (input === null) return;
+  const amount = Math.round((Number(input) || 0) * 100);
+  if (amount <= 0) return;
+  const r = await api(`/schools/${session.schoolId}/kit/${s.id}/pay`, { method: "POST", body: { amountPaise: amount } });
+  if (r.ok) { s.kitPaidPaise = r.json.kitPaidPaise; msg.value = `✓ ${rs(amount)} collected from ${s.fullName}.`; }
+  else msg.value = "Payment could not be saved.";
+}
 const activeItem = computed(() => KIT.find((k) => k.key === pendingItem.value) || null);
 const activeClass = computed(() => classes.value.find((c) => c.id === classFilter.value) || null);
 
@@ -59,6 +93,8 @@ async function load() {
     ]);
     if (!r.ok) throw new Error(r.json.error || "load failed");
     students.value = r.json.students || [];
+    prices.value = r.json.prices || {};
+    priceInputs.value = Object.fromEntries(KIT.map((k) => [k.key, Math.round((prices.value[k.key] || 0) / 100) || ""]));
     kitReady.value = !!r.json.kitReady;
     classes.value = c.ok ? (c.json.classes || []) : [];
   } catch (e) { error.value = "Kit list could not be loaded — please try again."; }
@@ -113,7 +149,7 @@ onMounted(load);
     <div v-if="error" class="card bg-rose-50 text-rose-600 text-sm font-semibold mt-3">{{ error }}</div>
     <div v-if="msg" class="card bg-emerald-50 text-emerald-700 text-sm font-semibold mt-3">{{ msg }}</div>
     <div v-if="!kitReady && !loading" class="card bg-amber-50 border border-amber-200 text-amber-800 text-sm font-semibold mt-3">
-      ⚠️ Kit wale tick abhi live nahi hain — owner Console se <b>Apply database updates</b> chala de to ye tick chalne lagenge.
+      ⚠️ Kit ticks are not live yet — run <b>Apply database updates</b> from the owner Console.
     </div>
 
     <div class="flex flex-wrap gap-1.5 mt-4">
@@ -124,8 +160,8 @@ onMounted(load);
 
     <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
       <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold">{{ inClass.length }}</div><div class="text-xs text-slate-500 font-semibold">Students</div></div>
-      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-emerald-600">{{ fullKitCount }}</div><div class="text-xs text-slate-500 font-semibold">Full kit received</div></div>
-      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-amber-600">{{ inClass.length - fullKitCount }}</div><div class="text-xs text-slate-500 font-semibold">Something pending</div></div>
+      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-emerald-600">{{ fullKitCount }}</div><div class="text-xs text-slate-500 font-semibold">Kit issued (ID+ Tie+ Belt)</div></div>
+      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-amber-600">{{ inClass.length - fullKitCount }}</div><div class="text-xs text-slate-500 font-semibold">Kit pending</div></div>
     </div>
 
     <div class="mt-4">
@@ -140,10 +176,10 @@ onMounted(load);
 
     <div v-if="activeItem && activeClass" class="card bg-brand-50 border border-brand-100 mt-3 flex flex-wrap items-center gap-2">
       <span class="text-sm font-bold text-brand-800">{{ activeItem.emoji }} {{ activeItem.label }} — Class {{ classLabelOf(activeClass) }}:</span>
-      <button type="button" class="btn btn-primary !py-1.5" :disabled="bulkBusy || !kitReady" @click="bulk(true)">✓ Sab ko de diya</button>
-      <button type="button" class="btn btn-ghost !py-1.5" :disabled="bulkBusy || !kitReady" @click="bulk(false)">Sab se wapas lo</button>
+      <button type="button" class="btn btn-primary !py-1.5" :disabled="bulkBusy || !kitReady" @click="bulk(true)">✓ Give to all</button>
+      <button type="button" class="btn btn-ghost !py-1.5" :disabled="bulkBusy || !kitReady" @click="bulk(false)">Take back from all</button>
     </div>
-    <p v-else-if="activeItem" class="text-xs text-slate-400 mt-2">Bulk lagane ke liye upar se ek class bhi chun lo.</p>
+    <p v-else-if="activeItem" class="text-xs text-slate-400 mt-2">Pick a class above to use bulk marking.</p>
 
     <div class="card mt-3 !p-0 overflow-hidden">
       <div v-if="loading" class="p-4 text-slate-500 text-sm animate-pulse">Loading kit…</div>
@@ -155,15 +191,39 @@ onMounted(load);
           <span class="font-bold">{{ s.fullName }}</span>
           <span class="chip bg-slate-100 text-slate-500">{{ s.classLabel }}</span>
           <span class="text-xs text-slate-400">Adm. {{ s.admissionNo }}</span>
-          <span v-if="s.kit && KIT.every((k) => s.kit[k.key])" class="chip bg-emerald-100 text-emerald-700 font-bold ml-auto">🎉 Poora kit</span>
+          <span v-if="kitIssued(s)" class="chip bg-emerald-100 text-emerald-700 font-bold ml-auto">🎉 Kit issued</span>
         </div>
         <div class="flex flex-wrap gap-1.5 mt-2">
           <button v-for="k in KIT" :key="k.key" type="button"
             :disabled="!kitReady || savingKey === s.id + k.key"
             class="chip !px-2.5 !py-1.5 font-bold disabled:opacity-50"
             :class="s.kit && s.kit[k.key] ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'"
-            @click="toggleKit(s, k.key)">{{ k.emoji }} {{ k.label }} {{ s.kit && s.kit[k.key] ? '✓' : '✗' }}</button>
+            @click="toggleKit(s, k.key)">{{ k.emoji }} {{ k.label }}{{ k.mandatory ? ' *' : '' }}<span v-if="prices[k.key]"> · {{ rs(prices[k.key]) }}</span> {{ s.kit && s.kit[k.key] ? '✓' : '✗' }}</button>
         </div>
+        <div v-if="kitAmount(s) > 0" class="flex flex-wrap items-center gap-2 mt-2 text-sm">
+          <span class="chip bg-slate-100 text-slate-600 font-bold">Kit amount {{ rs(kitAmount(s)) }}</span>
+          <span class="chip bg-emerald-100 text-emerald-700 font-bold">Paid {{ rs(Math.min(s.kitPaidPaise || 0, kitAmount(s))) }}</span>
+          <span v-if="kitDue(s) > 0" class="chip bg-rose-100 text-rose-700 font-bold">Due {{ rs(kitDue(s)) }}</span>
+          <span v-else class="chip bg-emerald-600 text-white font-bold">Fully paid ✓</span>
+          <button v-if="kitDue(s) > 0" type="button" class="btn btn-ghost !py-1 ml-auto" @click="collectKit(s)">💰 Collect</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="isAdmin" class="card mt-3">
+      <h2 class="font-bold mb-1">💰 Kit item prices</h2>
+      <p class="text-sm text-slate-500 mb-3">Set each item's price once. A student's kit amount is calculated automatically from the items ticked for them. Items marked * are mandatory — kit is issued when ID Card, Tie and Belt are all ticked. The rest are optional.</p>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div v-for="k in KIT" :key="k.key">
+          <label class="label">{{ k.emoji }} {{ k.label }}{{ k.mandatory ? " *" : "" }} (₹)</label>
+          <input v-model="priceInputs[k.key]" type="number" min="0" class="input" placeholder="0" />
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary mt-3" @click="savePrices">Save prices</button>
+      <div class="flex flex-wrap gap-2 mt-3 text-sm">
+        <span class="chip bg-slate-100 text-slate-600 font-bold">Total kit amount {{ rs(moneyTotals.amount) }}</span>
+        <span class="chip bg-emerald-100 text-emerald-700 font-bold">Collected {{ rs(moneyTotals.paid) }}</span>
+        <span class="chip bg-rose-100 text-rose-700 font-bold">Due {{ rs(moneyTotals.due) }}</span>
       </div>
     </div>
   </section>

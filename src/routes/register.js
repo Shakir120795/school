@@ -184,12 +184,23 @@ router.get("/schools/:schoolId/kit", requireAuth, requireSchool(VIEW), asyncRout
     take: 1000,
   });
   const kit = await kitMap(students.map((s) => s.id));
+  // Phase 102: kit prices + har bacche ka kit payment.
+  let prices = {};
+  let paidOf = new Map();
+  try {
+    const rows = await prisma.$queryRaw`SELECT "item", "pricePaise" FROM "KitPrice" WHERE "schoolId" = ${schoolId}`;
+    prices = Object.fromEntries(rows.map((r) => [r.item, r.pricePaise]));
+    const paid = await prisma.$queryRaw`SELECT "id", "kitPaidPaise" FROM "Student" WHERE "schoolId" = ${schoolId}`;
+    paidOf = new Map(paid.map((r) => [r.id, r.kitPaidPaise]));
+  } catch { /* table/column pending — prices khaali */ }
   return res.json({
     kitReady: kit !== null,
+    prices,
     students: students.map((s) => ({
       id: s.id, fullName: s.fullName, admissionNo: s.admissionNo,
       classroomId: s.classroomId, classLabel: classLabel(s.classroom),
       kit: kit ? kit.get(s.id) || NO_KIT : null,
+      kitPaidPaise: paidOf.get(s.id) || 0,
     })),
   });
 }));
@@ -213,6 +224,37 @@ router.patch("/schools/:schoolId/kit/bulk", requireAuth, requireSchool(VIEW), as
     req.body.value, schoolId, classroomId
   );
   return res.json({ ok: true, field: field.key, value: req.body.value, updated });
+}));
+
+// Phase 102: kit item prices (admin set karta hai) + kit payment
+// collect. Amount auto: tick hue items ke price ka jod; due =
+// amount - paid. Mandatory kit = ID card + Tie + Belt.
+const KIT_KEYS = ["idCard", "tie", "belt", "cap", "bag", "books", "dress"];
+router.put("/schools/:schoolId/kit/prices", requireAuth, requireSchool(["SCHOOL_ADMIN", "PRINCIPAL"]), asyncRoute(async (req, res) => {
+  const schoolId = req.params.schoolId;
+  const prices = req.body?.prices || {};
+  try {
+    for (const key of KIT_KEYS) {
+      if (prices[key] === undefined) continue;
+      const paise = Math.max(0, Math.round(Number(prices[key]) || 0));
+      await prisma.$executeRaw`
+        INSERT INTO "KitPrice" ("schoolId", "item", "pricePaise") VALUES (${schoolId}, ${key}, ${paise})
+        ON CONFLICT ("schoolId", "item") DO UPDATE SET "pricePaise" = EXCLUDED."pricePaise"`;
+    }
+  } catch { return res.status(503).json({ error: "DB_UPDATE_NEEDED" }); }
+  return res.json({ ok: true });
+}));
+router.post("/schools/:schoolId/kit/:studentId/pay", requireAuth, requireSchool(["SCHOOL_ADMIN", "PRINCIPAL", "STAFF"]), asyncRoute(async (req, res) => {
+  const schoolId = req.params.schoolId;
+  const amountPaise = Math.round(Number(req.body?.amountPaise) || 0);
+  if (amountPaise <= 0) return res.status(400).json({ error: "INVALID_AMOUNT" });
+  const student = await prisma.student.findFirst({ where: { id: req.params.studentId, schoolId }, select: { id: true } });
+  if (!student) return res.status(404).json({ error: "STUDENT_NOT_FOUND" });
+  try {
+    await prisma.$executeRaw`UPDATE "Student" SET "kitPaidPaise" = "kitPaidPaise" + ${amountPaise}, "updatedAt" = NOW() WHERE "id" = ${student.id} AND "schoolId" = ${schoolId}`;
+    const rows = await prisma.$queryRaw`SELECT "kitPaidPaise" FROM "Student" WHERE "id" = ${student.id}`;
+    return res.json({ ok: true, kitPaidPaise: rows[0]?.kitPaidPaise || 0 });
+  } catch { return res.status(503).json({ error: "DB_UPDATE_NEEDED" }); }
 }));
 
 // --- Parent: sirf apne bacche ---------------------------------------------------

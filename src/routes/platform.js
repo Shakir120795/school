@@ -196,6 +196,13 @@ const DB_UPDATE_STATEMENTS = [
   ["CardCredential: purpose column PIN/CARD (Phase 87)", `ALTER TABLE "CardCredential" ADD COLUMN IF NOT EXISTS "purpose" TEXT`],
   ["TeacherProfile: address column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "address" TEXT`],
   ["TeacherProfile: guardianName column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "guardianName" TEXT`],
+  ["KitPrice table (Phase 102)", `CREATE TABLE IF NOT EXISTS "KitPrice" (
+     "schoolId" TEXT NOT NULL REFERENCES "School"("id") ON DELETE CASCADE,
+     "item" TEXT NOT NULL,
+     "pricePaise" INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY ("schoolId", "item")
+   )`],
+  ["Student.kitPaidPaise column (Phase 102)", `ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "kitPaidPaise" INTEGER NOT NULL DEFAULT 0`],
   ["TransferCertificate table (Phase 99)", `CREATE TABLE IF NOT EXISTS "TransferCertificate" (
     "id" TEXT PRIMARY KEY,
     "schoolId" TEXT NOT NULL REFERENCES "School"("id") ON DELETE CASCADE,
