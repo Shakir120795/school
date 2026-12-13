@@ -6,6 +6,7 @@
 // apni classes dikhti hain — server pehle se rok lagata hai.
 import { computed, onMounted, ref } from "vue";
 import { api, session } from "../api.js";
+import { usePager } from "../composables/usePager.js";
 
 // Phase 102: ID Card + Tie + Belt mandatory — teeno tick = kit
 // issued. Baaki optional (har school sab nahi deta).
@@ -151,6 +152,8 @@ async function doneReissue(item) {
   const r = await api(`/schools/${session.schoolId}/kit/reissues/${item.id}/done`, { method: "POST", body: {} });
   if (r.ok) reissues.value = reissues.value.filter((x) => x.id !== item.id);
 }
+const pageSize = ref(20);
+const pager = usePager(filtered, pageSize);
 onMounted(async () => { await load(); loadReissues(); });
 </script>
 
@@ -167,6 +170,9 @@ onMounted(async () => { await load(); loadReissues(); });
       ⚠️ Kit ticks are not live yet — run <b>Apply database updates</b> from the owner Console.
     </div>
 
+    <div v-if="isAdmin && !Object.values(prices).some((v) => v > 0)" class="card mt-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm font-semibold">
+      ⚠️ Kit prices are not set yet — set them at the bottom of this page ("Kit item prices"). Student amounts and dues will then calculate automatically.
+    </div>
     <div v-if="isAdmin" class="mt-3 flex flex-wrap gap-2">
       <button type="button" class="btn btn-primary" @click="remindKit">🔔 Remind pending parents</button>
       <span class="text-xs text-slate-400 self-center">Only parents whose kit is not issued or kit amount is due. Clear cases get nothing.</span>
@@ -215,7 +221,7 @@ onMounted(async () => { await load(); loadReissues(); });
       <div v-else-if="!filtered.length" class="p-4 text-slate-500 text-sm">
         {{ activeItem ? `Everyone in this list has received ${activeItem.label} 🎉` : "No students in this class." }}
       </div>
-      <div v-for="s in filtered" :key="s.id" class="px-4 py-3 border-b border-slate-100 last:border-0">
+      <div v-for="s in pager.pageItems.value" :key="s.id" class="px-4 py-3 border-b border-slate-100 last:border-0">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="font-bold">{{ s.fullName }}</span>
           <span class="chip bg-slate-100 text-slate-500">{{ s.classLabel }}</span>
@@ -239,6 +245,15 @@ onMounted(async () => { await load(); loadReissues(); });
       </div>
     </div>
 
+
+    <div class="flex flex-wrap items-center gap-2 mt-3 text-sm">
+      <span class="text-slate-500">Per page:</span>
+      <button v-for="n in [10, 20, 50]" :key="n" type="button" class="chip !px-3 !py-1 font-bold" :class="pageSize === n ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'" @click="pageSize = n">{{ n }}</button>
+      <span class="ml-auto text-slate-500">{{ pager.from.value }}–{{ pager.to.value }} of {{ pager.total.value }}</span>
+      <button type="button" class="btn btn-ghost !py-1" :disabled="pager.page.value <= 1" @click="pager.page.value -= 1">← Prev</button>
+      <span class="font-semibold">{{ pager.page.value }} / {{ pager.totalPages.value }}</span>
+      <button type="button" class="btn btn-ghost !py-1" :disabled="pager.page.value >= pager.totalPages.value" @click="pager.page.value += 1">Next →</button>
+    </div>
     <div v-if="isAdmin" class="card mt-3">
       <h2 class="font-bold mb-1">💰 Kit item prices</h2>
       <p class="text-sm text-slate-500 mb-3">Set each item's price once. A student's kit amount is calculated automatically from the items ticked for them. Items marked * are mandatory — kit is issued when ID Card, Tie and Belt are all ticked. The rest are optional.</p>

@@ -91,6 +91,34 @@ async function pay(inv) {
   if (r.status === 201) { msg.value = `Payment recorded — receipt ${r.json.payment.receiptNo}. Parent notified.`; payForms.value[inv.id] = {}; await loadStaff(); }
   else err.value = friendlyError(r.json?.error) || "Payment failed";
 }
+// Phase 107: exam fee quick setup — ek popup: class (ya sab),
+// amount, period. Exam head + structure + invoice sab auto.
+const examFee = ref({ open: false, classroomId: "", amountRupees: "", periodLabel: "", dueDate: "", busy: false });
+async function setupExamFee() {
+  const f = examFee.value;
+  if (!f.amountRupees || !f.periodLabel || !f.dueDate) return;
+  f.busy = true; err.value = ""; msg.value = "";
+  try {
+    let head = heads.value.find((h) => /exam/i.test(h.name));
+    if (!head) {
+      const r = await api(`/schools/${sid}/fee-heads`, { method: "POST", body: { name: "Exam" } });
+      if (r.status !== 201) throw new Error("head");
+      await loadStaff();
+      head = heads.value.find((h) => /exam/i.test(h.name));
+    }
+    const targets = f.classroomId ? classes.value.filter((c) => c.id === f.classroomId) : classes.value;
+    let created = 0;
+    for (const c of targets) {
+      await api(`/schools/${sid}/fee-structures`, { method: "POST", body: { classroomId: c.id, feeHeadId: head.id, amountRupees: Number(f.amountRupees), frequency: "ONE_TIME" } });
+      const g = await api(`/schools/${sid}/fees/generate`, { method: "POST", body: { classroomId: c.id, periodLabel: f.periodLabel, dueDate: f.dueDate, frequency: "ONE_TIME" } });
+      if (g.status === 201) created += g.json.created || 0;
+    }
+    msg.value = `Exam fee set — ${created} invoice(s) created. It now shows automatically in Register and the parent app.`;
+    f.open = false;
+    await loadStaff();
+  } catch { err.value = "Exam fee setup failed. Please try again."; }
+  f.busy = false;
+}
 async function waive(inv) {
   if (!confirm(`Waive invoice "${inv.title}" for ${inv.student.fullName}? Payments already recorded stay in the ledger.`)) return;
   const r = await api(`/schools/${sid}/fees/invoices/${inv.id}/waive`, { method: "PATCH" });
@@ -197,7 +225,10 @@ onMounted(async () => { if (isParent) await loadParent(); else await loadStaff()
       </section>
 
       <section v-if="isManager" class="card">
-        <h2 class="font-bold mb-2">Fee setup</h2>
+        <div class="flex flex-wrap items-center gap-2 mb-2">
+          <h2 class="font-bold">Fee setup</h2>
+          <button type="button" class="btn btn-primary !py-1.5 ml-auto" @click="examFee.open = true">📝 Set exam fee</button>
+        </div>
         <div class="flex flex-wrap gap-2 mb-3">
           <input v-model="newHead" class="input flex-1 min-w-[160px]" placeholder="New fee head — e.g. Tuition, Transport, Exam" />
           <button class="btn btn-ghost" @click="addHead">Add head</button>
@@ -224,6 +255,29 @@ onMounted(async () => { if (isParent) await loadParent(); else await loadStaff()
         </div>
       </section>
     </template>
+
+    <div v-if="examFee.open" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="examFee.open = false">
+      <form class="card w-full max-w-md grid gap-3" @submit.prevent="setupExamFee">
+        <h2 class="font-bold">📝 Set exam fee</h2>
+        <p class="text-sm text-slate-500">One step — invoices are created for every student automatically, and exam fee status shows in Register and the parent app.</p>
+        <div><label class="label">Class</label>
+          <select v-model="examFee.classroomId" class="input">
+            <option value="">All classes</option>
+            <option v-for="c in classes" :key="c.id" :value="c.id">Class {{ c.name }}{{ c.section ? "-" + c.section : "" }}</option>
+          </select>
+        </div>
+        <div><label class="label">Exam fee per student (₹)</label>
+          <input v-model="examFee.amountRupees" type="number" min="1" class="input" required placeholder="e.g. 500" /></div>
+        <div><label class="label">Period</label>
+          <input v-model="examFee.periodLabel" type="month" class="input" required /></div>
+        <div><label class="label">Due date</label>
+          <input v-model="examFee.dueDate" type="date" class="input" required /></div>
+        <div class="flex gap-2">
+          <button class="btn btn-primary flex-1" :disabled="examFee.busy">{{ examFee.busy ? "Setting…" : "Set exam fee" }}</button>
+          <button type="button" class="btn btn-ghost flex-1" @click="examFee.open = false">Cancel</button>
+        </div>
+      </form>
+    </div>
 
     <!-- PARENT -->
     <template v-else>

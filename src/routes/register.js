@@ -126,13 +126,23 @@ router.get("/schools/:schoolId/register", requireAuth, requireSchool(VIEW), asyn
   });
   const ids = students.map((s) => s.id);
   const [fees, kit] = await Promise.all([feeRollups(schoolId, ids), kitMap(ids)]);
+  let prices = {}; let paidOf = new Map();
+  try {
+    const rows = await prisma.$queryRaw`SELECT "item", "pricePaise" FROM "KitPrice" WHERE "schoolId" = ${schoolId}`;
+    prices = Object.fromEntries(rows.map((r) => [r.item, r.pricePaise]));
+    const paid = await prisma.$queryRaw`SELECT "id", "kitPaidPaise", "kitExtraPaise" FROM "Student" WHERE "schoolId" = ${schoolId}`;
+    paidOf = new Map(paid.map((r) => [r.id, r]));
+  } catch { /* pending */ }
   return res.json({
     kitReady: kit !== null,
+    prices,
     students: students.map((s) => ({
       id: s.id, fullName: s.fullName, admissionNo: s.admissionNo,
       classroomId: s.classroomId, classLabel: classLabel(s.classroom),
       fees: fees.get(s.id) || NO_FEES,
       kit: kit ? kit.get(s.id) || NO_KIT : null,
+      kitPaidPaise: paidOf.get(s.id)?.kitPaidPaise || 0,
+      kitExtraPaise: paidOf.get(s.id)?.kitExtraPaise || 0,
     })),
   });
 }));
