@@ -235,7 +235,7 @@ onMounted(loadActivity);
 
 <template>
   <h1 class="text-2xl font-extrabold mb-1">Team & Access</h1>
-  <p class="text-sm text-slate-500 mb-4">School ki asal team — admin (coordinator), teachers, staff helpers aur parents. Login sirf admin ka ID/password se hai; teacher aur parent mobile OTP se aate hain.</p>
+  <p class="text-sm text-slate-500 mb-4">Admin, teachers, staff and parents of this school.</p>
 
   <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
     <div v-for="r in ROLES" :key="r" class="card text-center !py-3">
@@ -254,16 +254,8 @@ onMounted(loadActivity);
     </div>
   </div>
 
-  <div class="grid lg:grid-cols-3 gap-4 items-start">
-    <div class="card space-y-2">
-      <h2 class="font-bold">Login kis-kis ka banta hai?</h2>
-      <p class="text-sm text-slate-600">👨‍👩‍👧 <b>Parent</b> — koi ID nahi banti. Bacche ke record me jo mobile hai, usi par OTP login hai. Upar wali ginti asal parents ki hai.</p>
-      <p class="text-sm text-slate-600">🧑‍🏫 <b>Teacher</b> — ID/password nahi banta. <b>Students &amp; Staff → Teachers</b> tab me naam + mobile + detail add karo, login OTP se hoga.</p>
-      <p class="text-sm text-slate-600">🧹 <b>Staff helper</b> — koi login/access nahi. Wahi tab me helper add karo, attendance gate machine par fingerprint PIN se lagegi.</p>
-      <p class="text-sm text-slate-600">🏫 <b>School Admin</b> — school ka coordinator, owner ke saath kaam karta hai. Sirf isi ki ID/password wali login hai.</p>
-    </div>
-
-    <div class="card lg:col-span-2">
+  <div>
+    <div class="card">
       <h2 class="font-bold mb-3">All members<span v-if="!loading"> ({{ memberships.length }})</span></h2>
       <p v-if="msg" class="pb-2 text-sm text-brand-700">{{ msg }}</p>
       <TabbedList
@@ -312,8 +304,7 @@ onMounted(loadActivity);
   <div class="card mt-4">
     <h2 class="font-bold mb-1">Import teachers (CSV)</h2>
     <p class="text-sm text-slate-500 mb-3">
-      Columns: <b>name, phone</b> — bas itna hi. Teacher ka login mobile OTP se hota hai, ID/password nahi banta.
-      Jo number pehle se is school me hai ya file me do baar hai, wo row skip hokar report ho jayegi — baaki import ho jayenge.
+      Columns: <b>name, phone</b>. Teachers log in with a mobile OTP. Rows with a number already in this school, or repeated in the file, are skipped and reported.
     </p>
     <p v-if="impErr" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 mb-3">{{ impErr }}</p>
     <div class="flex flex-wrap gap-2 mb-3">

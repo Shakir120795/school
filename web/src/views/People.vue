@@ -661,7 +661,7 @@ function printTeacherCards(list) {
 
     <div v-if="tab === 'teachers'">
       <form class="card grid md:grid-cols-4 gap-3 mb-4" @submit.prevent="addTeacher">
-        <div class="md:col-span-4 font-semibold">Add teacher <span class="text-sm font-normal text-slate-500">— sirf naam aur mobile. Login mobile OTP se hoga, ID/password nahi banta.</span></div>
+        <div class="md:col-span-4 font-semibold">Add teacher <span class="text-sm font-normal text-slate-500">— login is by mobile OTP.</span></div>
         <div><label class="label">Full name</label><input v-model="newTeacher.fullName" required class="input" /></div>
         <div><label class="label">📱 Mobile number (OTP login)</label><input v-model="newTeacher.phone" type="tel" inputmode="numeric" maxlength="13" required class="input" placeholder="10-digit mobile" /></div>
         <div><label class="label">Display name (parents see)</label><input v-model="newTeacher.displayName" class="input" /></div>
@@ -750,7 +750,7 @@ function printTeacherCards(list) {
 
       <!-- Phase 96: staff helpers — login nahi, sirf attendance -->
       <form class="card grid md:grid-cols-4 gap-3 mb-4 mt-4" @submit.prevent="addHelper">
-        <div class="md:col-span-4 font-semibold">Add staff helper <span class="text-sm font-normal text-slate-500">— helper ka koi login/access nahi hota. Sirf naam aur detail; attendance gate machine par fingerprint PIN se lagegi.</span></div>
+        <div class="md:col-span-4 font-semibold">Add staff <span class="text-sm font-normal text-slate-500">— attendance by fingerprint PIN on the gate machine.</span></div>
         <div><label class="label">Full name</label><input v-model="newHelper.fullName" required class="input" /></div>
         <div><label class="label">Father / Husband name</label><input v-model="newHelper.guardianName" class="input" /></div>
         <div><label class="label">Address</label><input v-model="newHelper.address" class="input" /></div>
@@ -760,7 +760,7 @@ function printTeacherCards(list) {
         <div v-for="t in helpers" :key="t.id" class="card">
           <div class="flex items-start gap-3">
             <div class="font-semibold">{{ t.displayName }}</div>
-            <span class="badge ml-auto bg-slate-100 text-slate-500">Staff helper · no login</span>
+            <span class="badge ml-auto bg-slate-100 text-slate-500">Staff</span>
           </div>
           <div v-if="t.guardianName || t.address" class="text-sm text-slate-500 mt-1">
             <span v-if="t.guardianName">Father/Husband: <b class="text-slate-700">{{ t.guardianName }}</b></span>
@@ -768,7 +768,7 @@ function printTeacherCards(list) {
           </div>
           <div class="text-sm mt-1 flex flex-wrap gap-x-3">
             <span v-if="t.pinLast4">👆 Fingerprint PIN ••••{{ t.pinLast4 }}</span>
-            <span v-else class="text-amber-700 font-semibold">👆 PIN nahi set — neeche set karo</span>
+            <span v-else class="text-amber-700 font-semibold">👆 PIN not set</span>
             <span v-if="t.cardLast4">🪪 Card ••••{{ t.cardLast4 }}</span>
           </div>
           <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
