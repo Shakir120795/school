@@ -51,6 +51,22 @@ const KIT_LIST = [
 const regFeeChip = (st) => st === "PAID" ? "bg-emerald-100 text-emerald-700"
   : st === "PARTIAL" ? "bg-amber-100 text-amber-700"
   : st === "DUE" ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-400";
+// Phase 103: kit issued/due + reissue request parent app se.
+const kitPrices = ref({});
+const kitIssuedOf = (reg) => reg?.kit && reg.kit.idCard && reg.kit.tie && reg.kit.belt;
+const kitDueOf = (reg) => {
+  if (!reg?.kit) return 0;
+  const amount = KIT_LIST.reduce((a, k) => a + (reg.kit[k.key] ? (kitPrices.value[k.key] || 0) : 0), 0);
+  return Math.max(0, amount - (reg.kitPaidPaise || 0));
+};
+const reissueMsg = ref({});
+async function requestReissue(child, item) {
+  if (!confirm(`Request a new ${item.label} for ${child.fullName}? The school office will be informed.`)) return;
+  const r = await api(`/schools/${session.schoolId}/kit/reissue`, { method: "POST", body: { studentId: child.id, item: item.key } });
+  reissueMsg.value = { ...reissueMsg.value, [child.id]: r.ok
+    ? `✓ ${item.label} reissue requested — please collect from the school office.`
+    : "Request could not be sent. Please try again." };
+}
 const regFeeWord = (st) => st === "PAID" ? "✓ Paid" : st === "PARTIAL" ? "◐ Part paid" : st === "DUE" ? "✗ Due" : "—";
 const hwPending = ref(0);
 const editingId = ref(null);
@@ -185,6 +201,7 @@ async function load() {
       api(`/schools/${sid}/register/my`).catch(() => null),
     ]);
     registerByChild.value = Object.fromEntries(((rg?.json?.children) || []).map((x) => [x.id, x]));
+    kitPrices.value = rg?.json?.prices || {};
     feesDuePaise.value = (f?.json?.invoices || []).reduce((a, i) => a + Math.max(0, i.balancePaise || 0), 0);
     hwPending.value = (h?.json?.homework || []).filter((x) => (x.forChildren || []).some((k) => !k.done)).length;
     school.value = s?.json?.school || null;
@@ -421,6 +438,22 @@ watch(() => route.query.open, (v) => { if (v) scrollToSection(String(v)); });
           </div>
           <div v-if="registerByChild[child.id].kit" class="flex flex-wrap gap-1.5">
             <span v-for="k in KIT_LIST" :key="k.key" class="chip font-bold" :class="registerByChild[child.id].kit[k.key] ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'">{{ k.emoji }} {{ k.label }} {{ registerByChild[child.id].kit[k.key] ? '✓' : '✗' }}</span>
+          </div>
+          <div v-if="registerByChild[child.id].kit" class="flex flex-wrap gap-1.5 mt-2">
+            <span class="chip font-bold" :class="kitIssuedOf(registerByChild[child.id]) ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-700'">
+              🎒 Kit {{ kitIssuedOf(registerByChild[child.id]) ? "issued ✓" : "not issued yet" }}
+            </span>
+            <span v-if="kitDueOf(registerByChild[child.id]) > 0" class="chip bg-rose-100 text-rose-700 font-bold">Kit due ₹{{ Math.round(kitDueOf(registerByChild[child.id]) / 100) }}</span>
+          </div>
+          <div v-if="registerByChild[child.id].kit" class="mt-3">
+            <div class="text-xs font-bold text-slate-500 mb-1.5">Lost something? Request a reissue:</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button v-for="k in KIT_LIST.filter((x) => ['idCard','tie','belt'].includes(x.key))" :key="k.key" type="button"
+                class="chip !px-3 !py-1.5 bg-slate-100 text-slate-600 font-bold" @click="requestReissue(child, k)">
+                {{ k.emoji }} New {{ k.label }}
+              </button>
+            </div>
+            <p v-if="reissueMsg[child.id]" class="text-sm text-brand-700 mt-2">{{ reissueMsg[child.id] }}</p>
           </div>
           <div v-else class="text-xs text-slate-400">Kit information coming soon.</div>
         </template>

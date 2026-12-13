@@ -136,7 +136,22 @@ async function bulk(value) {
 function pickItem(key) {
   pendingItem.value = pendingItem.value === key ? "" : key;
 }
-onMounted(load);
+// Phase 103: reminder sirf pending walo ko + reissue requests.
+const reissues = ref([]);
+async function loadReissues() {
+  const r = await api(`/schools/${session.schoolId}/kit/reissues`);
+  if (r.ok) reissues.value = r.json.reissues || [];
+}
+async function remindKit() {
+  if (!confirm("Send kit reminder to parents whose kit is not issued or kit amount is due? Parents with everything clear will not get anything.")) return;
+  const r = await api(`/schools/${session.schoolId}/kit/remind`, { method: "POST", body: {} });
+  msg.value = r.ok ? `✓ Reminder sent for ${r.json.reminded} student(s).` : "Reminder could not be sent.";
+}
+async function doneReissue(item) {
+  const r = await api(`/schools/${session.schoolId}/kit/reissues/${item.id}/done`, { method: "POST", body: {} });
+  if (r.ok) reissues.value = reissues.value.filter((x) => x.id !== item.id);
+}
+onMounted(async () => { await load(); loadReissues(); });
 </script>
 
 <template>
@@ -150,6 +165,20 @@ onMounted(load);
     <div v-if="msg" class="card bg-emerald-50 text-emerald-700 text-sm font-semibold mt-3">{{ msg }}</div>
     <div v-if="!kitReady && !loading" class="card bg-amber-50 border border-amber-200 text-amber-800 text-sm font-semibold mt-3">
       ⚠️ Kit ticks are not live yet — run <b>Apply database updates</b> from the owner Console.
+    </div>
+
+    <div v-if="isAdmin" class="mt-3 flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary" @click="remindKit">🔔 Remind pending parents</button>
+      <span class="text-xs text-slate-400 self-center">Only parents whose kit is not issued or kit amount is due. Clear cases get nothing.</span>
+    </div>
+    <div v-if="reissues.length" class="card mt-3 border border-amber-200 bg-amber-50">
+      <h2 class="font-bold mb-2">🔁 Reissue requests from parents ({{ reissues.length }})</h2>
+      <div v-for="r in reissues" :key="r.id" class="flex flex-wrap items-center gap-2 text-sm py-1.5 border-b border-amber-100 last:border-0">
+        <span class="font-semibold">{{ r.fullName }}</span>
+        <span class="text-xs text-slate-500">Adm. {{ r.admissionNo }}</span>
+        <span class="chip bg-white text-amber-700 font-bold">New {{ r.itemLabel }}</span>
+        <button type="button" class="btn btn-ghost !py-1 ml-auto" @click="doneReissue(r)">✓ Given</button>
+      </div>
     </div>
 
     <div class="flex flex-wrap gap-1.5 mt-4">
