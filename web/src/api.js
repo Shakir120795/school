@@ -164,7 +164,11 @@ async function raw(path, { method = "GET", body, school = true, deviceKey } = {}
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
-  return { status: res.status, json };
+  // Phase 91c (live bug, 13 Dec 2026): kai pages r.ok check karte
+  // hain par api() sirf {status, json} deta tha — r.ok hamesha
+  // undefined, to OwnerHisab "load nahi hua" par atka raha chahe
+  // server sahi jawab de. ok ab yahi se milta hai.
+  return { status: res.status, ok: res.status >= 200 && res.status < 300, json };
 }
 
 // Phase 48d: refresh SINGLE-FLIGHT hai. Pehle hard refresh par
