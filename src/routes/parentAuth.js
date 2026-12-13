@@ -49,7 +49,11 @@ export async function ensureParentAccount(guardians) {
   let user = linked ? await prisma.user.findUnique({ where: { id: linked.userId } }) : null;
   if (!user) {
     const email = `parent.${guardians[0].phone.replace(/\D/g, "").slice(-10)}@otp.smartschool.app`;
-    user = await prisma.user.findUnique({ where: { email } });
+    // Phase 116: number pehle se kisi account par ho (teacher/owner)
+    // to wahi account parent bhi banega — phone unique hai, naya
+    // account banane par UNIQUE_CONSTRAINT aata tha.
+    user = await prisma.user.findFirst({ where: { phone } })
+      || await prisma.user.findUnique({ where: { email } });
     if (!user) {
       user = await prisma.user.create({
         data: {
