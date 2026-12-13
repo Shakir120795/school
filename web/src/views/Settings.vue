@@ -77,7 +77,35 @@ const classRows = computed(() => classrooms.value.map((c) => {
     teaching,
   };
 }));
-onMounted(load);
+// Phase 101: auto promotion — preview pehle, phir ek click run.
+const promo = ref(null);
+const promoYear = ref("");
+const promoBusy = ref(false);
+const promoMsg = ref("");
+async function loadPromo() {
+  const r = await api(`/schools/${sid}/promotion/preview`);
+  if (r.status === 200) {
+    promo.value = r.json;
+    const cur = r.json.currentYear;
+    if (cur && /^\d{4}-\d{2}$/.test(cur)) {
+      const y = Number(cur.slice(0, 4)) + 1;
+      promoYear.value = `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+    }
+  }
+}
+async function runPromo() {
+  if (!confirm(`Start session ${promoYear.value}? Pass students move to the next class, others repeat. This cannot be undone.`)) return;
+  promoBusy.value = true; promoMsg.value = "";
+  const r = await api(`/schools/${sid}/promotion/run`, { method: "POST", body: { newYearName: promoYear.value } });
+  promoBusy.value = false;
+  if (r.ok) {
+    promoMsg.value = `Session ${r.json.newYear} started — ${r.json.summary.promote} promoted, ${r.json.summary.repeat + r.json.summary.repeatNoMarks} repeat, ${r.json.summary.passOut} passed out. Fees structure copied (${r.json.feesCopied}).`;
+    await load(); await loadPromo();
+  } else promoMsg.value = r.json?.error === "ALREADY_CURRENT_YEAR"
+    ? "That session is already current."
+    : "Promotion could not run. Check the session name (e.g. 2027-28).";
+}
+onMounted(async () => { await load(); loadPromo(); });
 function note(r, ok) { msg.value = r.status < 300 ? ok : `Error: ${r.json.error || r.status}`; if (r.status < 300) load(); }
 
 async function addYear() { note(await api(`/schools/${sid}/academic-years`, { method: "POST", body: year.value }), "Academic year added."); }
@@ -248,11 +276,29 @@ async function onLogoFile(e) {
       </div>
       <p v-if="syncMsg" class="text-sm mt-2 text-slate-600">{{ syncMsg }}</p>
       <div class="mt-3 text-sm bg-slate-50 border border-slate-200 rounded-xl p-3">
-        <div class="font-semibold mb-1">🪪 RFID / fingerprint machine (gate) — eSSL K30 Pro jaise ADMS wale device</div>
+        <div class="font-semibold mb-1">🪪 RFID / fingerprint machine (gate) — ADMS devices like eSSL K30 Pro</div>
         <p class="text-slate-600">1) Add the device above. 2) Save the machine's <b>serial number (SN)</b> — printed on its sticker and shown in its menu — in the box under the device. 3) On the machine, turn on <b>ADMS / Cloud Server</b>, set the server address to <code class="font-mono">school.thedigitalwork.in</code> and connect the LAN cable — the machine connects by itself and "Last seen" appears here. Student card numbers <b>sync to the machine automatically</b> when linked; press "Sync cards to machine" to send them right away. For staff, set a fingerprint PIN in People and enrol the finger on the machine under the same PIN. First tap = entry, second tap = exit; parents are notified in the app.</p>
-        <div class="font-semibold mb-1 mt-3">📶 WiFi card reader (purana option)</div>
+        <div class="font-semibold mb-1 mt-3">📶 WiFi card reader (older option)</div>
         <p class="text-slate-600">For a WiFi reader, send each tap as an HTTP POST to <code class="font-mono break-all">https://school.thedigitalwork.in/attendance/nfc-scan</code> with headers <code class="font-mono">X-School-Id</code> (the School ID above) and <code class="font-mono">X-Device-Key</code> (shown when the device was created), body <code class="font-mono">{"uid":"CARD-NUMBER"}</code>.</p>
       </div>
+    </div>
+
+    <div class="card mt-4">
+      <h2 class="font-bold mb-1">🎓 New session — auto promotion</h2>
+      <p class="text-sm text-slate-500 mb-3">Pass students (33% or more) move to the next class automatically. Students below 33%, or with no marks entered, repeat the same class. Class 10 pass students pass out. Fees structure is copied to the new session.</p>
+      <div v-if="promo" class="flex flex-wrap gap-2 mb-3 text-sm">
+        <span class="chip bg-slate-100 text-slate-600 font-bold">Current: {{ promo.currentYear || "—" }}</span>
+        <span class="chip bg-emerald-100 text-emerald-700 font-bold">Promote: {{ promo.summary.promote }}</span>
+        <span class="chip bg-amber-100 text-amber-700 font-bold">Repeat: {{ promo.summary.repeat }}</span>
+        <span class="chip bg-rose-100 text-rose-700 font-bold">No marks (repeat): {{ promo.summary.repeatNoMarks }}</span>
+        <span class="chip bg-violet-100 text-violet-700 font-bold">Pass out: {{ promo.summary.passOut }}</span>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <label class="label !mb-0">New session</label>
+        <input v-model="promoYear" class="input !w-32" placeholder="2027-28" />
+        <button type="button" class="btn btn-primary" :disabled="promoBusy || !promoYear" @click="runPromo">{{ promoBusy ? "Running…" : "Start new session" }}</button>
+      </div>
+      <p v-if="promoMsg" class="text-sm text-brand-700 mt-2">{{ promoMsg }}</p>
     </div>
 
     <div class="card mt-4">

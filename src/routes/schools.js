@@ -212,6 +212,137 @@ router.get("/:schoolId/academic-years", requireAuth, requireSchool(READ), years.
 // section/gradeLevel are OPTIONAL pass-throughs: the Settings UI
 // has always sent a section ("A"/"B") that used to be silently
 // dropped here, leaving every classroom section-less.
+// Phase 101: auto promotion — naya session, pass bacche khud
+// agli class me, fail/bina-marks wale wahi class me, Class 10
+// pass = pass-out (LEFT, TC ready). Ek click, poori school.
+// Pass rule wahi jo marksheet par hai: 33% overall.
+const NEXT_CLASS = { PG: "Nursery", NURSERY: "LKG", LKG: "UKG", UKG: "1" };
+function nextClassName(name) {
+  const key = String(name || "").trim().toUpperCase().replace(/^CLASS\s+/, "");
+  if (NEXT_CLASS[key]) return NEXT_CLASS[key];
+  const n = parseInt(key, 10);
+  return Number.isFinite(n) && n < 10 ? String(n + 1) : null;
+}
+async function promotionPlan(schoolId) {
+  const years = await prisma.academicYear.findMany({ where: { schoolId }, orderBy: { startsOn: "desc" } });
+  const currentYear = years.find((y) => y.isCurrent) || years[0] || null;
+  const classrooms = await prisma.classroom.findMany({
+    where: { schoolId, ...(currentYear ? { academicYearId: currentYear.id } : {}) },
+  });
+  const classIds = classrooms.map((c) => c.id);
+  const students = await prisma.student.findMany({
+    where: { schoolId, status: "ACTIVE", classroomId: { in: classIds } },
+    select: { id: true, fullName: true, admissionNo: true, classroomId: true },
+  });
+  const exams = await prisma.exam.findMany({
+    where: { schoolId, classroomId: { in: classIds } },
+    select: { id: true, classroomId: true, maxMarks: true },
+  });
+  const marks = await prisma.examMark.findMany({
+    where: { schoolId, examId: { in: exams.map((e) => e.id) } },
+    select: { examId: true, studentId: true, marksObtained: true },
+  });
+  const examMax = new Map(exams.map((e) => [e.id, e.maxMarks]));
+  const totals = new Map();
+  for (const m of marks) {
+    const t = totals.get(m.studentId) || { obtained: 0, max: 0 };
+    t.obtained += m.marksObtained; t.max += examMax.get(m.examId) || 0;
+    totals.set(m.studentId, t);
+  }
+  const classOf = new Map(classrooms.map((c) => [c.id, c]));
+  const plan = students.map((s) => {
+    const cls = classOf.get(s.classroomId);
+    const t = totals.get(s.id);
+    const pct = t?.max ? Math.round((t.obtained / t.max) * 1000) / 10 : null;
+    const pass = pct !== null && pct >= 33;
+    const next = nextClassName(cls.name);
+    const action = pct === null ? "REPEAT_NO_MARKS"
+      : !pass ? "REPEAT"
+      : next === null ? "PASS_OUT" : "PROMOTE";
+    return { studentId: s.id, fullName: s.fullName, admissionNo: s.admissionNo,
+      fromClass: `${cls.name}${cls.section ? "-" + cls.section : ""}`,
+      fromClassName: cls.name, section: cls.section, percentage: pct, action,
+      toClassName: action === "PROMOTE" ? next : cls.name };
+  });
+  const summary = { total: plan.length, promote: 0, repeat: 0, repeatNoMarks: 0, passOut: 0 };
+  for (const p of plan) {
+    if (p.action === "PROMOTE") summary.promote += 1;
+    else if (p.action === "REPEAT") summary.repeat += 1;
+    else if (p.action === "REPEAT_NO_MARKS") summary.repeatNoMarks += 1;
+    else summary.passOut += 1;
+  }
+  return { currentYear, classrooms, plan, summary };
+}
+router.get("/:schoolId/promotion/preview", requireAuth, requireSchool(WRITE), asyncRoute(async (req, res) => {
+  const { currentYear, plan, summary } = await promotionPlan(req.params.schoolId);
+  return res.json({ currentYear: currentYear?.name || null, summary, plan });
+}));
+router.post("/:schoolId/promotion/run", requireAuth, requireSchool(WRITE), asyncRoute(async (req, res) => {
+  const schoolId = req.params.schoolId;
+  const newYearName = String(req.body?.newYearName || "").trim();
+  if (!/^\d{4}-\d{2}$/.test(newYearName)) return res.status(400).json({ error: "INVALID_YEAR_NAME" });
+  const { currentYear, classrooms, plan, summary } = await promotionPlan(schoolId);
+  if (currentYear?.name === newYearName) return res.status(409).json({ error: "ALREADY_CURRENT_YEAR" });
+  const startYear = Number(newYearName.slice(0, 4));
+  let newYear = await prisma.academicYear.findFirst({ where: { schoolId, name: newYearName } });
+  if (!newYear) {
+    newYear = await prisma.academicYear.create({
+      data: { schoolId, name: newYearName,
+        startsOn: new Date(`${startYear}-04-01T00:00:00.000Z`),
+        endsOn: new Date(`${startYear + 1}-03-31T00:00:00.000Z`), isCurrent: false },
+    });
+  }
+  // Nayi classes: har purani class ke liye wahi naam+section, aur
+  // promotion ke target naam bhi (jo class pehle thi hi nahi).
+  const wanted = new Map();
+  for (const c of classrooms) wanted.set(`${c.name}|${c.section || ""}`, { name: c.name, section: c.section });
+  for (const p of plan) if (p.action === "PROMOTE") wanted.set(`${p.toClassName}|${p.section || ""}`, { name: p.toClassName, section: p.section });
+  const newClassOf = new Map();
+  for (const [key, v] of wanted) {
+    let room = await prisma.classroom.findFirst({
+      where: { schoolId, academicYearId: newYear.id, name: v.name, section: v.section || null },
+    });
+    if (!room) {
+      room = await prisma.classroom.create({
+        data: { schoolId, academicYearId: newYear.id, name: v.name, section: v.section || null },
+      });
+    }
+    newClassOf.set(key, room);
+  }
+  // Fees structure copy: nayi Class X ki fees purani Class X jaisi.
+  const oldFees = await prisma.feeStructure.findMany({ where: { schoolId, classroomId: { in: classrooms.map((c) => c.id) } } });
+  const oldClassOf = new Map(classrooms.map((c) => [c.id, c]));
+  let feesCopied = 0;
+  for (const f of oldFees) {
+    const oc = oldClassOf.get(f.classroomId);
+    const target = newClassOf.get(`${oc.name}|${oc.section || ""}`);
+    if (!target) continue;
+    const exists = await prisma.feeStructure.findFirst({
+      where: { schoolId, classroomId: target.id, feeHeadId: f.feeHeadId, frequency: f.frequency },
+    });
+    if (exists) continue;
+    await prisma.feeStructure.create({
+      data: { schoolId, classroomId: target.id, feeHeadId: f.feeHeadId, amountPaise: f.amountPaise, frequency: f.frequency },
+    });
+    feesCopied += 1;
+  }
+  // Students move (ek-ek update, list chhoti hoti hai; pass-out LEFT).
+  for (const p of plan) {
+    if (p.action === "PASS_OUT") {
+      await prisma.student.update({ where: { id: p.studentId }, data: { status: "LEFT" } });
+    } else {
+      const target = newClassOf.get(`${p.toClassName}|${p.section || ""}`);
+      await prisma.student.update({
+        where: { id: p.studentId },
+        data: { classroomId: target.id, academicYearId: newYear.id },
+      });
+    }
+  }
+  await prisma.academicYear.updateMany({ where: { schoolId }, data: { isCurrent: false } });
+  await prisma.academicYear.update({ where: { id: newYear.id }, data: { isCurrent: true } });
+  return res.json({ ok: true, newYear: newYearName, summary, feesCopied, classesCreated: newClassOf.size });
+}));
+
 const rooms = simpleCollection("classroom", ["academicYearId", "name"], { createdAt: "asc" }, ["section", "gradeLevel"]);
 router.post("/:schoolId/classrooms", requireAuth, requireSchool(WRITE), rooms.create);
 router.get("/:schoolId/classrooms", requireAuth, requireSchool(READ), rooms.list);
