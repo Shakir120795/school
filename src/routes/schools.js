@@ -1043,7 +1043,7 @@ router.get(
   asyncRoute(async (req, res) => {
     const guardians = await prisma.guardian.findMany({
       where: { schoolId: req.params.schoolId },
-      include: { studentLinks: { select: { studentId: true, isPrimary: true } } },
+      include: { studentLinks: { select: { studentId: true, isPrimary: true, student: { select: { fullName: true, admissionNo: true, classroom: { select: { name: true, section: true } } } } } } },
       orderBy: { fullName: "asc" },
     });
     return res.json({ guardians });

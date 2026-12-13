@@ -10,6 +10,7 @@ const sid = session.schoolId;
 const loading = ref(true);
 const memberships = ref([]);
 const parentCount = ref(0);
+const guardians = ref([]);
 const msg = ref("");
 const form = ref({ fullName: "", email: "", password: "", role: "TEACHER", phone: "", guardianPhone: "" });
 const origin = window.location.origin;
@@ -38,8 +39,10 @@ const memberGroups = computed(() => {
   return [
     { key: "ADMINS", label: "Admins", items: by("SCHOOL_ADMIN", "PRINCIPAL") },
     { key: "TEACHERS", label: "Teachers", items: by("TEACHER") },
-    { key: "STAFF", label: "Staff", items: by("STAFF") },
-    { key: "PARENTS", label: "Parents", items: by("PARENT") },
+    // Admin is the school coordinator — counted and listed with staff too.
+    { key: "STAFF", label: "Staff", items: by("STAFF", "SCHOOL_ADMIN", "PRINCIPAL") },
+    // Parents have no login ID — the list is the guardians on student records.
+    { key: "PARENTS", label: "Parents", items: guardians.value },
     { key: "REMOVED", label: "Removed", items: removedList.value },
   ];
 });
@@ -69,6 +72,21 @@ async function load() {
     const tt = await api(`/schools/${sid}/teachers`);
     if (tt.status === 200) {
       teacherByMembership.value = Object.fromEntries((tt.json.teachers || []).map((tp) => [tp.membershipId, tp]));
+    }
+    const gg = await api(`/schools/${sid}/guardians`);
+    if (gg.status === 200) {
+      guardians.value = (gg.json.guardians || [])
+        .filter((g) => g.phone)
+        .map((g) => ({
+          ...g,
+          role: "PARENT",
+          status: "ACTIVE",
+          children: (g.studentLinks || []).map((l) => ({
+            name: l.student?.fullName,
+            classLabel: l.student?.classroom ? `${l.student.classroom.name}-${l.student.classroom.section}` : "",
+          })),
+        }));
+      parentCount.value = guardians.value.length;
     }
     const rr = await api(`/schools/${sid}/users/removed`);
     if (rr.status === 200) removedList.value = rr.json.removed;
@@ -256,7 +274,7 @@ onMounted(loadActivity);
 
   <div>
     <div class="card">
-      <h2 class="font-bold mb-3">All members<span v-if="!loading"> ({{ memberships.length }})</span></h2>
+      <h2 class="font-bold mb-3">All members<span v-if="!loading"> ({{ counts.SCHOOL_ADMIN + counts.TEACHER + counts.STAFF + counts.PARENT }})</span></h2>
       <p v-if="msg" class="pb-2 text-sm text-brand-700">{{ msg }}</p>
       <TabbedList
         :groups="memberGroups"
@@ -273,6 +291,13 @@ onMounted(loadActivity);
             <span class="chip" :class="roleChip(m.role)">{{ m.role.replace("_", " ") }}</span>
             <span class="text-xs text-slate-500">{{ REASON_LABEL[m.reason] || m.reason || "—" }}{{ m.note ? " · " + m.note : "" }}</span>
             <span class="text-[11px] text-slate-400 ml-auto">by {{ m.removedBy || "—" }} · {{ String(m.removedAt).slice(0, 10) }}</span>
+          </div>
+          <div v-else-if="group.key === 'PARENTS'" class="flex flex-wrap items-center gap-2 py-2 border-b border-slate-50 last:border-0">
+            <span class="font-semibold text-sm">{{ m.fullName }}</span>
+            <span class="chip bg-emerald-100 text-emerald-700">PARENT</span>
+            <span class="text-sm text-slate-500">📱 {{ m.phone }}</span>
+            <span v-if="m.children?.length" class="text-xs text-slate-400">🎓 {{ m.children.map((c) => c.name + (c.classLabel ? " (" + c.classLabel + ")" : "")).join(", ") }}</span>
+            <a v-if="m.phone" :href="'https://wa.me/91' + String(m.phone).replace(/\D/g, '').slice(-10)" target="_blank" rel="noopener" class="ml-auto inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-bold">💬 WhatsApp</a>
           </div>
           <MemberCard
             v-else
