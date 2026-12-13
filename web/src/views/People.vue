@@ -254,10 +254,12 @@ const teacherWa = (t) => {
 const tcTarget = ref(null);
 const tcForm = ref({ leavingDate: "", reason: "", conduct: "Good", duesClear: true });
 const tcBusy = ref(false);
+const tcConfirm = ref(false);
 const tcError = ref("");
 function openTc(s) {
   tcTarget.value = s;
   tcError.value = "";
+  tcConfirm.value = false;
   tcForm.value = { leavingDate: new Date().toISOString().slice(0, 10), reason: "", conduct: "Good", duesClear: true };
 }
 async function issueTc() {
@@ -277,6 +279,12 @@ async function issueTc() {
   } else tcError.value = r.json?.error === "DB_UPDATE_NEEDED"
     ? "Run Apply database updates in the owner Console first."
     : "TC could not be issued. Please try again.";
+}
+async function undoTc(s) {
+  if (!confirm(`Cancel TC for ${s.fullName} and make the student ACTIVE again?`)) return;
+  const r = await api(`/schools/${sid}/students/${s.id}/tc`, { method: "DELETE" });
+  if (r.ok) { msg.value = `TC cancelled — ${s.fullName} is active again.`; load(); }
+  else msg.value = "TC could not be cancelled.";
 }
 async function removeStudentRow(s) {
   if (!confirm(`Remove ${s.fullName} from the school list? The record stays.`)) return;
@@ -639,6 +647,7 @@ function printTeacherCards(list) {
           <option value="">All status</option>
           <option value="ACTIVE">Active</option>
           <option value="INACTIVE">Inactive</option>
+          <option value="LEFT">Left (TC issued)</option>
         </select>
       </div>
       <div v-if="loading" class="card text-slate-500 animate-pulse mb-4">Loading students…</div>
@@ -648,6 +657,7 @@ function printTeacherCards(list) {
             <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="startEdit(s)">Edit details</button>
             <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printAdmissionForm(schoolInfo, s, className(s.classroomId))">🖨 Admission form</button>
             <button v-if="canManage && s.status === 'ACTIVE'" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="openTc(s)">🎓 Issue TC</button>
+            <button v-if="canManage && s.status === 'LEFT'" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="undoTc(s)">↩ Cancel TC</button>
             <button v-if="canManage" type="button" class="btn btn-ghost !py-1.5 text-xs !text-rose-600" @click="removeStudentRow(s)">Remove</button>
           </template>
         </StudentCard>
@@ -872,9 +882,17 @@ function printTeacherCards(list) {
         </select>
         <label class="flex items-center gap-2 text-sm mt-3"><input type="checkbox" v-model="tcForm.duesClear" /> All fees / dues clear</label>
         <p v-if="tcError" class="text-sm text-rose-600 font-semibold mt-2">{{ tcError }}</p>
-        <div class="flex gap-2 mt-4">
+        <div v-if="!tcConfirm" class="flex gap-2 mt-4">
           <button type="button" class="btn btn-ghost" @click="tcTarget = null">Cancel</button>
-          <button type="button" class="btn btn-primary flex-1" :disabled="tcBusy" @click="issueTc">{{ tcBusy ? "Issuing…" : "Issue & Print TC" }}</button>
+          <button type="button" class="btn btn-primary flex-1" @click="tcConfirm = true">Continue →</button>
+        </div>
+        <div v-else class="mt-4 rounded-xl bg-rose-50 border border-rose-200 p-3">
+          <div class="font-bold text-rose-700">⚠️ Are you sure?</div>
+          <p class="text-sm text-rose-600 mt-1">TC will be issued for <b>{{ tcTarget.fullName }}</b> (Class {{ className(tcTarget.classroomId) }}, Adm {{ tcTarget.admissionNo }}). The student will be marked <b>LEFT</b> and removed from the active list.</p>
+          <div class="flex gap-2 mt-3">
+            <button type="button" class="btn btn-ghost flex-1" @click="tcConfirm = false">← Back</button>
+            <button type="button" class="btn flex-1 !bg-rose-600 text-white" :disabled="tcBusy" @click="issueTc">{{ tcBusy ? "Issuing…" : "Yes, Issue TC" }}</button>
+          </div>
         </div>
       </div>
     </div>

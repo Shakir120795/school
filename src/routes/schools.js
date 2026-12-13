@@ -1063,6 +1063,29 @@ router.get(
   })
 );
 
+// Phase 108: TC galti se issue ho jaye to wapas — TC record
+// delete, student dobara ACTIVE. Sirf admin.
+router.delete(
+  "/:schoolId/students/:studentId/tc",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const schoolId = req.params.schoolId;
+    const student = await prisma.student.findFirst({
+      where: { id: req.params.studentId, schoolId }, select: { id: true, status: true },
+    });
+    if (!student) return res.status(404).json({ error: "STUDENT_NOT_FOUND" });
+    if (!(await tcTableReady())) return res.status(503).json({ error: "DB_UPDATE_NEEDED" });
+    await prisma.$executeRaw`
+      DELETE FROM "TransferCertificate"
+      WHERE "schoolId" = ${schoolId} AND "studentId" = ${student.id}`;
+    if (student.status === "LEFT") {
+      await prisma.student.update({ where: { id: student.id }, data: { status: "ACTIVE" } });
+    }
+    return res.json({ ok: true });
+  })
+);
+
 router.patch(
   "/:schoolId/students/:studentId",
   requireAuth,
