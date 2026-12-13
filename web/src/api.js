@@ -160,6 +160,7 @@ async function raw(path, { method = "GET", body, school = true, deviceKey } = {}
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
+    cache: "no-store", // Phase 91b: API jawab browser cache se kabhi nahi
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));

@@ -38,6 +38,16 @@ export function createApp() {
   // (X-Forwarded-For ka pehla) banta hai — limit ab per-user hai.
   // Global API limiter (600/min) par bhi yahi asar tha.
   app.set("trust proxy", 1);
+  // Phase 91b (live bug, 13 Dec 2026): Express ETag par browser
+  // API GET ko cache karke If-None-Match bhejta tha; server 304
+  // (khaali body) deta aur frontend use failure samajh leta —
+  // owner Payments page "load nahi hua" par atak gaya, incognito
+  // me bhi. API jawab kabhi cache nahi hona chahiye.
+  app.set("etag", false);
+  app.use((req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   // Security (10 Dec 2026): direct-to-8081 internet traffic may only
   // reach /iclock (attendance machines at every school); the rest of
   // the API is HTTPS-via-nginx only. See middleware/directAccess.js.
