@@ -91,20 +91,26 @@ export async function webPushState() {
  * subscription to the API. Call ONLY from a user gesture (button tap).
  * Returns { ok: true } or { ok: false, reason }.
  */
+const withTimeout = (p, ms, label) => Promise.race([
+  p,
+  new Promise((_, rej) => setTimeout(() => rej(new Error(label)), ms)),
+]);
+
 export async function enableWebPush() {
+  try {
   if (!webPushSupported()) return { ok: false, reason: "unsupported" };
   if (!session.accessToken || !session.schoolId) return { ok: false, reason: "not-logged-in" };
   const cfg = await fetchPushConfig();
   if (!cfg.configured || !cfg.publicKey) return { ok: false, reason: "not-configured" };
-  const permission = await Notification.requestPermission();
+  const permission = await withTimeout(Notification.requestPermission(), 30000, "permission-timeout");
   if (permission !== "granted") return { ok: false, reason: permission };
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await withTimeout(navigator.serviceWorker.ready, 10000, "sw-timeout");
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
-    sub = await reg.pushManager.subscribe({
+    sub = await withTimeout(reg.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(cfg.publicKey),
-    });
+    }), 20000, "subscribe-timeout");
   }
   const r = await api(`/schools/${session.schoolId}/push-subscriptions`, {
     method: "POST",
@@ -112,6 +118,9 @@ export async function enableWebPush() {
   });
   if (r.status !== 201) return { ok: false, reason: `server-${r.status}` };
   return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: String(e?.message || e).slice(0, 80) };
+  }
 }
 
 /** Unsubscribe this browser and deactivate the server-side row. */

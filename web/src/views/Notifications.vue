@@ -29,7 +29,7 @@ async function turnOnPush() {
   } else if (r.reason === "denied") {
     pushUi.value = "denied";
   } else {
-    pushMsg.value = "Could not enable notifications on this browser. Please try again.";
+    pushMsg.value = `Could not enable notifications (${r.reason || "error"}). Please try again.`;
   }
   await refreshPushUi();
 }
