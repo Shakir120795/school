@@ -205,6 +205,56 @@ const regTotals = computed(() => {
   }
   return t;
 });
+// Phase 91: attendance register + fees detail + student record
+// (read-only — owner sirf dekhta hai).
+const attDate = ref(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+const attData = ref(null);
+const attLoading = ref(false);
+async function loadAttendance() {
+  attLoading.value = true;
+  try {
+    const r = await api(`/platform/schools/${schoolId}/attendance?date=${attDate.value}`, { school: false });
+    if (r.ok) attData.value = r.json;
+  } finally { attLoading.value = false; }
+}
+const attGrouped = computed(() => {
+  const groups = [];
+  for (const s of attData.value?.students || []) {
+    let g = groups[groups.length - 1];
+    if (!g || g.label !== s.classLabel) { g = { label: s.classLabel, rows: [] }; groups.push(g); }
+    g.rows.push(s);
+  }
+  return groups;
+});
+const feesData = ref(null);
+const feesLoading = ref(false);
+const qFees = ref("");
+async function loadFees() {
+  if (feesData.value || feesLoading.value) return;
+  feesLoading.value = true;
+  try {
+    const r = await api(`/platform/schools/${schoolId}/fees-detail`, { school: false });
+    if (r.ok) feesData.value = r.json;
+  } finally { feesLoading.value = false; }
+}
+const feesFiltered = computed(() => (feesData.value?.students || []).filter((s) =>
+  match(qFees.value, [s.fullName, s.admissionNo, s.classLabel, s.status])));
+const record = ref(null);
+const recordLoading = ref(false);
+async function openRecord(s) {
+  record.value = { loading: true, name: s.fullName };
+  recordLoading.value = true;
+  try {
+    const r = await api(`/platform/schools/${schoolId}/students/${s.id}/record`, { school: false });
+    record.value = r.ok ? r.json : { error: "Record load nahi hua.", name: s.fullName };
+  } finally { recordLoading.value = false; }
+}
+const fmtTime = (t) => t ? new Date(t).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) : "—";
+const fmtDay = (d) => d ? new Date(d).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }) : "—";
+const ATT_CHIP = {
+  PRESENT: "bg-green-100 text-green-700", LATE: "bg-amber-100 text-amber-700",
+  ABSENT: "bg-red-100 text-red-700", ON_LEAVE: "bg-blue-100 text-blue-700", HALF_DAY: "bg-purple-100 text-purple-700",
+};
 const pageSize = ref(20);
 const qStaff = ref(""); const qParents = ref(""); const qStudents = ref("");
 const match = (q, parts) => !q || parts.filter(Boolean).join(" ").toLowerCase().includes(q.trim().toLowerCase());
@@ -366,6 +416,8 @@ async function addMember() {
         <button type="button" class="!w-auto !py-2 text-sm" :class="tab === 'staff' ? 'btn btn-primary' : 'btn btn-ghost'" @click="tab = 'staff'">👩‍🏫 Teachers &amp; Staff ({{ staffItems.length }})</button>
         <button type="button" class="!w-auto !py-2 text-sm" :class="tab === 'parents' ? 'btn btn-primary' : 'btn btn-ghost'" @click="tab = 'parents'">👨‍👩‍👧 Parents ({{ parentItems.length }})</button>
         <button type="button" class="!w-auto !py-2 text-sm" :class="tab === 'students' ? 'btn btn-primary' : 'btn btn-ghost'" @click="tab = 'students'">🎓 Students ({{ students.length }})</button>
+        <button type="button" class="!w-auto !py-2 text-sm" :class="tab === 'attendance' ? 'btn btn-primary' : 'btn btn-ghost'" @click="tab = 'attendance'; loadAttendance()">🗓 Attendance</button>
+        <button type="button" class="!w-auto !py-2 text-sm" :class="tab === 'fees' ? 'btn btn-primary' : 'btn btn-ghost'" @click="tab = 'fees'; loadFees()">💳 Fees</button>
         <button type="button" class="!w-auto !py-2 text-sm" :class="tab === 'register' ? 'btn btn-primary' : 'btn btn-ghost'" @click="tab = 'register'; loadRegister()">📋 Register</button>
         <label class="ml-auto text-xs text-slate-500 flex items-center gap-1.5">Per page
           <select v-model.number="pageSize" class="input !w-auto !py-1.5 !text-xs">
@@ -433,14 +485,86 @@ async function addMember() {
         </div>
         <input v-model="qStudents" class="input mb-2" type="search" placeholder="Search student, admission no, class, parent…" />
         <p v-if="!studentsFiltered.length" class="text-sm text-slate-400 py-3">No students found.</p>
-        <div v-for="s in studentsPager.pageItems.value" :key="s.id" class="flex flex-wrap items-center gap-2 py-2.5 border-b border-slate-50 last:border-0">
+        <div v-for="s in studentsPager.pageItems.value" :key="s.id" class="flex flex-wrap items-center gap-2 py-2.5 border-b border-slate-50 last:border-0 cursor-pointer hover:bg-slate-50 rounded-lg px-1" @click="openRecord(s)">
           <span class="font-bold text-[15px]">{{ s.fullName }}</span>
           <span v-if="s.classLabel" class="chip bg-slate-100 text-slate-600">{{ s.classLabel }}</span>
           <span class="text-xs text-slate-400">Adm. {{ s.admissionNo || "—" }}</span>
           <span class="text-sm text-slate-500 ml-auto" v-if="s.guardianName">👨‍👩‍👧 {{ s.guardianName }}<span v-if="s.guardianPhone"> · {{ s.guardianPhone }}</span></span>
-          <button type="button" class="text-xs font-bold text-rose-600 shrink-0" @click="removeStudentRow(s)">🗑 Remove</button>
+          <button type="button" class="text-xs font-bold text-rose-600 shrink-0" @click.stop="removeStudentRow(s)">🗑 Remove</button>
         </div>
         <Pager :page="studentsPager.page.value" :total-pages="studentsPager.totalPages.value" :from="studentsPager.from.value" :to="studentsPager.to.value" :total="studentsPager.total.value" @update:page="(p) => (studentsPager.page.value = p)" />
+      </div>
+
+      <!-- Phase 91: Attendance register (read-only) -->
+      <div v-else-if="tab === 'attendance'" class="card">
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <input v-model="attDate" type="date" class="input !w-44" @change="loadAttendance" />
+          <button type="button" class="btn btn-ghost !w-auto !py-2 text-sm" @click="attDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); loadAttendance()">Aaj</button>
+          <span v-if="attLoading" class="text-sm text-slate-400 animate-pulse">Loading…</span>
+        </div>
+        <template v-if="attData">
+          <div class="flex flex-wrap gap-1.5 mb-3">
+            <span class="chip bg-slate-100 text-slate-600">Kul {{ attData.summary.total }}</span>
+            <span class="chip bg-green-100 text-green-700 font-bold">Present {{ attData.summary.present }}</span>
+            <span class="chip bg-amber-100 text-amber-700 font-bold">Late {{ attData.summary.late }}</span>
+            <span class="chip bg-red-100 text-red-700 font-bold">Absent {{ attData.summary.absent }}</span>
+            <span class="chip bg-blue-100 text-blue-700 font-bold">Leave {{ attData.summary.onLeave }}</span>
+            <span class="chip bg-slate-100 text-slate-500">Unmarked {{ attData.summary.unmarked }}</span>
+          </div>
+          <div v-for="g in attGrouped" :key="g.label" class="mb-3">
+            <div class="font-extrabold text-slate-700 bg-slate-50 rounded-lg px-3 py-1.5">Class {{ g.label }} · {{ g.rows.length }} students · {{ g.rows.filter(r => r.status === 'PRESENT' || r.status === 'LATE').length }} present</div>
+            <div v-for="s in g.rows" :key="s.id" class="flex flex-wrap items-center gap-2 py-2 border-b border-slate-50 last:border-0 px-1">
+              <span class="font-semibold">{{ s.fullName }}</span>
+              <span class="text-xs text-slate-400">Adm. {{ s.admissionNo }}</span>
+              <span v-if="s.status" class="chip font-bold" :class="ATT_CHIP[s.status]">{{ s.status.replace('_', ' ') }}</span>
+              <span v-else class="chip bg-slate-100 text-slate-400">Unmarked</span>
+              <span class="ml-auto text-sm text-slate-500">
+                <span v-if="s.entryAt">🟢 {{ fmtTime(s.entryAt) }}</span>
+                <span v-if="s.exitAt" class="ml-2">🔴 {{ fmtTime(s.exitAt) }}</span>
+              </span>
+            </div>
+          </div>
+          <div v-if="attData.staff.length" class="mt-4">
+            <div class="font-extrabold text-slate-700 bg-slate-50 rounded-lg px-3 py-1.5">👩‍🏫 Staff</div>
+            <div v-for="(t, i) in attData.staff" :key="i" class="flex flex-wrap items-center gap-2 py-2 border-b border-slate-50 last:border-0 px-1">
+              <span class="font-semibold">{{ t.name }}</span>
+              <span class="chip font-bold" :class="ATT_CHIP[t.status] || 'bg-slate-100 text-slate-500'">{{ t.status.replace('_', ' ') }}</span>
+              <span class="ml-auto text-sm text-slate-500">
+                <span v-if="t.checkInAt">🟢 {{ fmtTime(t.checkInAt) }}</span>
+                <span v-if="t.checkOutAt" class="ml-2">🔴 {{ fmtTime(t.checkOutAt) }}</span>
+              </span>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Phase 91: Fees detail (read-only) -->
+      <div v-else-if="tab === 'fees'" class="card">
+        <p v-if="feesLoading" class="text-sm text-slate-400 animate-pulse">Loading fees…</p>
+        <template v-else-if="feesData">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+            <div class="rounded-xl bg-slate-50 px-3 py-2 text-center"><div class="text-lg font-extrabold">{{ inr(feesData.totals.billedPaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Kul fees bani</div></div>
+            <div class="rounded-xl bg-emerald-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-emerald-700">{{ inr(feesData.totals.paidPaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Mil gayi</div></div>
+            <div class="rounded-xl bg-rose-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-rose-600">{{ inr(feesData.totals.balancePaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Baaki</div></div>
+            <div class="rounded-xl bg-amber-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-amber-600">{{ feesData.totals.dueStudents }}</div><div class="text-[11px] text-slate-500 font-semibold">Bacche baaki wale</div></div>
+          </div>
+          <input v-model="qFees" class="input mb-2" type="search" placeholder="Search student, admission no, class…" />
+          <div v-for="s in feesFiltered" :key="s.id" class="py-2.5 border-b border-slate-50 last:border-0 cursor-pointer hover:bg-slate-50 rounded-lg px-1" @click="openRecord(s)">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-[15px]">{{ s.fullName }}</span>
+              <span class="chip bg-slate-100 text-slate-600">{{ s.classLabel }}</span>
+              <span class="text-xs text-slate-400">Adm. {{ s.admissionNo }}</span>
+              <span class="ml-auto font-extrabold" :class="s.balancePaise > 0 ? 'text-rose-600' : 'text-emerald-600'">
+                {{ s.status === 'NONE' ? 'Fees bani nahi' : s.balancePaise > 0 ? inr(s.balancePaise) + ' baaki' : 'Poori mil gayi ✓' }}
+              </span>
+            </div>
+            <div class="text-sm text-slate-500 mt-0.5">
+              Bani {{ inr(s.billedPaise) }} · Mili {{ inr(s.paidPaise) }}
+              <span v-if="s.lastPayment"> · Aakhri payment: <b>{{ inr(s.lastPayment.amountPaise) }}</b> {{ fmtDay(s.lastPayment.at) }} ({{ s.lastPayment.method }}, receipt {{ s.lastPayment.receiptNo }})</span>
+            </div>
+          </div>
+          <p v-if="!feesFiltered.length" class="text-sm text-slate-400 py-3">Koi student nahi mila.</p>
+        </template>
       </div>
 
       <!-- Phase 66: Register summary — class-wise fees/kit ki
@@ -497,6 +621,68 @@ async function addMember() {
             <button type="button" class="btn btn-ghost !w-auto !py-2 text-sm" @click="delOpen = false; delSlug = ''; delPassword = ''">Cancel</button>
           </div>
           <p class="text-xs text-rose-400 mt-2">Dono cheezein sahi hongi tabhi delete hoga — galat password par server khud delete rok dega.</p>
+        </div>
+      </div>
+
+      <!-- Phase 91: student full record (read-only) -->
+      <div v-if="record" class="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-3" @click.self="record = null">
+        <div class="bg-white rounded-2xl w-full max-w-lg p-4 max-h-[90vh] overflow-y-auto">
+          <div class="flex items-start gap-2">
+            <h2 class="font-extrabold text-lg">{{ record.student?.fullName || record.name }}</h2>
+            <button type="button" class="ml-auto text-slate-400 font-bold text-xl leading-none" @click="record = null">×</button>
+          </div>
+          <p v-if="record.loading" class="text-sm text-slate-400 animate-pulse mt-2">Loading record…</p>
+          <p v-else-if="record.error" class="text-sm text-rose-600 font-semibold mt-2">{{ record.error }}</p>
+          <template v-else>
+            <p class="text-sm text-slate-500">
+              Class {{ record.student.classLabel }} · Adm. {{ record.student.admissionNo }}
+              <span v-if="record.student.dateOfBirth"> · DOB {{ fmtDay(record.student.dateOfBirth) }}</span>
+              <span v-if="record.student.gender"> · {{ record.student.gender }}</span>
+            </p>
+            <div class="mt-3">
+              <div class="font-bold text-sm text-slate-500 uppercase tracking-wide">Guardian</div>
+              <div v-for="(g, i) in record.guardians" :key="i" class="text-[15px] py-0.5">
+                👨‍👩‍👧 <b>{{ g.name }}</b><span v-if="g.relationship" class="text-slate-500"> ({{ g.relationship }})</span>
+                <span v-if="g.phone"> · 📱 {{ g.phone }}</span>
+                <span v-if="g.isPrimary" class="chip bg-sky-100 text-sky-700 ml-1">OTP login number</span>
+              </div>
+              <p v-if="!record.guardians.length" class="text-sm text-rose-600">Guardian record nahi hai — parent login nahi chalega.</p>
+            </div>
+            <div class="mt-3">
+              <div class="font-bold text-sm text-slate-500 uppercase tracking-wide">Gate card</div>
+              <p class="text-[15px] py-0.5">
+                <span v-if="record.card.linked">🪪 Card link hai ••••{{ record.card.last4 }}<span v-if="record.card.lastUsedAt" class="text-slate-500"> · aakhri tap {{ fmtDay(record.card.lastUsedAt) }}</span></span>
+                <span v-else class="text-amber-600 font-semibold">🪪 Card link nahi hai</span>
+              </p>
+            </div>
+            <div class="mt-3">
+              <div class="font-bold text-sm text-slate-500 uppercase tracking-wide">Attendance</div>
+              <p class="text-[15px] py-0.5">
+                <b>{{ record.attendance.percentage ?? "–" }}%</b> · Present {{ record.attendance.present }} · Late {{ record.attendance.late }} · Absent {{ record.attendance.absent }} · Leave {{ record.attendance.onLeave }}
+              </p>
+              <div v-for="d in record.attendance.recent" :key="d.localDate" class="flex items-center gap-2 text-sm py-1 border-b border-slate-50 last:border-0">
+                <span class="w-28">{{ fmtDay(d.localDate) }}</span>
+                <span class="chip font-bold" :class="ATT_CHIP[d.status]">{{ d.status.replace('_', ' ') }}</span>
+                <span class="ml-auto text-slate-500">
+                  <span v-if="d.entryAt">🟢 {{ fmtTime(d.entryAt) }}</span>
+                  <span v-if="d.exitAt" class="ml-2">🔴 {{ fmtTime(d.exitAt) }}</span>
+                </span>
+              </div>
+            </div>
+            <div class="mt-3">
+              <div class="font-bold text-sm text-slate-500 uppercase tracking-wide">Fees</div>
+              <p v-if="record.fees" class="text-[15px] py-0.5">
+                Bani <b>{{ inr(record.fees.billedPaise) }}</b> · Mili <b>{{ inr(record.fees.paidPaise) }}</b> ·
+                <span :class="record.fees.balancePaise > 0 ? 'text-rose-600 font-bold' : 'text-emerald-600 font-bold'">
+                  {{ record.fees.status === 'NONE' ? 'Fees bani nahi' : record.fees.balancePaise > 0 ? inr(record.fees.balancePaise) + ' baaki' : 'Poori mil gayi ✓' }}
+                </span>
+                <span v-if="record.fees.lastPayment" class="block text-sm text-slate-500 mt-0.5">
+                  Aakhri payment: {{ inr(record.fees.lastPayment.amountPaise) }} · {{ fmtDay(record.fees.lastPayment.at) }} · {{ record.fees.lastPayment.method }} · receipt {{ record.fees.lastPayment.receiptNo }}
+                </span>
+              </p>
+              <p v-else class="text-sm text-slate-400">Fees record nahi hai.</p>
+            </div>
+          </template>
         </div>
       </div>
 

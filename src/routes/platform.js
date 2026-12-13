@@ -871,6 +871,175 @@ router.get("/platform/schools/:schoolId/register-summary", requirePlatform, asyn
   return res.json({ kitReady: kit !== null, classes });
 }));
 
+// Phase 91: owner panel bina ID switch — attendance register,
+// fees detail aur student full record, sab READ-ONLY. Owner sirf
+// dekhta hai; edit school admin ka hi kaam rehta hai. View-as
+// ab bhi hai, bas zaroori nahi raha.
+router.get("/platform/schools/:schoolId/attendance", requirePlatform, asyncRoute(async (req, res) => {
+  const schoolId = req.params.schoolId;
+  const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { id: true, timezone: true } });
+  if (!school) return res.status(404).json({ error: "SCHOOL_NOT_FOUND" });
+  const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || "")
+    ? req.query.date
+    : localParts(new Date(), school.timezone || "Asia/Kolkata").dateStr;
+  const localDate = dateOnly(dateStr);
+  const [students, rows, staffRows] = await Promise.all([
+    prisma.student.findMany({
+      where: { schoolId, status: "ACTIVE" },
+      select: { id: true, fullName: true, admissionNo: true, classroom: { select: { name: true, section: true } } },
+    }),
+    prisma.studentAttendance.findMany({
+      where: { schoolId, localDate },
+      select: { studentId: true, status: true, entryAt: true, exitAt: true, isLate: true, isEarlyExit: true },
+    }),
+    prisma.staffAttendance.findMany({
+      where: { schoolId, localDate },
+      select: {
+        status: true, checkInAt: true, checkOutAt: true, isLate: true,
+        teacherProfile: { select: { displayName: true } },
+      },
+    }),
+  ]);
+  const byStudent = new Map(rows.map((r) => [r.studentId, r]));
+  const out = students.map((s) => {
+    const r = byStudent.get(s.id);
+    return {
+      id: s.id, fullName: s.fullName, admissionNo: s.admissionNo,
+      classLabel: classLabel(s.classroom),
+      status: r?.status || null, entryAt: r?.entryAt || null, exitAt: r?.exitAt || null,
+      isLate: r?.isLate || false, isEarlyExit: r?.isEarlyExit || false,
+    };
+  }).sort((a, b) =>
+    String(a.classLabel).localeCompare(String(b.classLabel), undefined, { numeric: true }) ||
+    a.fullName.localeCompare(b.fullName));
+  const summary = { total: out.length, present: 0, late: 0, absent: 0, onLeave: 0, halfDay: 0, unmarked: 0 };
+  for (const r of out) {
+    if (!r.status) summary.unmarked += 1;
+    else if (r.status === "PRESENT") summary.present += 1;
+    else if (r.status === "LATE") summary.late += 1;
+    else if (r.status === "ABSENT") summary.absent += 1;
+    else if (r.status === "ON_LEAVE") summary.onLeave += 1;
+    else if (r.status === "HALF_DAY") summary.halfDay += 1;
+  }
+  return res.json({
+    date: dateStr, summary, students: out,
+    staff: staffRows.map((r) => ({
+      name: r.teacherProfile?.displayName || "—", status: r.status,
+      checkInAt: r.checkInAt, checkOutAt: r.checkOutAt, isLate: r.isLate,
+    })),
+  });
+}));
+
+async function ownerFeesDetail(schoolId) {
+  const students = await prisma.student.findMany({
+    where: { schoolId, status: "ACTIVE" },
+    select: { id: true, fullName: true, admissionNo: true, classroom: { select: { name: true, section: true } } },
+  });
+  const ids = students.map((s) => s.id);
+  const invoices = ids.length ? await prisma.feeInvoice.findMany({
+    where: { schoolId, studentId: { in: ids }, status: { not: "WAIVED" } },
+    select: { id: true, studentId: true, totalPaise: true },
+  }) : [];
+  const payments = invoices.length ? await prisma.feePayment.findMany({
+    where: { schoolId, invoiceId: { in: invoices.map((i) => i.id) } },
+    select: { studentId: true, amountPaise: true, method: true, receiptNo: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  }) : [];
+  const billed = new Map(), paid = new Map(), lastPay = new Map();
+  for (const inv of invoices) billed.set(inv.studentId, (billed.get(inv.studentId) || 0) + inv.totalPaise);
+  for (const p of payments) {
+    paid.set(p.studentId, (paid.get(p.studentId) || 0) + p.amountPaise);
+    if (!lastPay.has(p.studentId)) lastPay.set(p.studentId, p);
+  }
+  return students.map((s) => {
+    const b = billed.get(s.id) || 0;
+    const p = Math.min(paid.get(s.id) || 0, b);
+    const lp = lastPay.get(s.id);
+    return {
+      id: s.id, fullName: s.fullName, admissionNo: s.admissionNo,
+      classLabel: classLabel(s.classroom),
+      billedPaise: b, paidPaise: p, balancePaise: b - p,
+      status: b <= 0 ? "NONE" : p >= b ? "PAID" : p > 0 ? "PARTIAL" : "DUE",
+      lastPayment: lp ? { amountPaise: lp.amountPaise, method: lp.method, receiptNo: lp.receiptNo, at: lp.createdAt } : null,
+    };
+  }).sort((a, b) =>
+    String(a.classLabel).localeCompare(String(b.classLabel), undefined, { numeric: true }) ||
+    a.fullName.localeCompare(b.fullName));
+}
+
+router.get("/platform/schools/:schoolId/fees-detail", requirePlatform, asyncRoute(async (req, res) => {
+  const schoolId = req.params.schoolId;
+  const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { id: true } });
+  if (!school) return res.status(404).json({ error: "SCHOOL_NOT_FOUND" });
+  const rows = await ownerFeesDetail(schoolId);
+  const totals = rows.reduce((t, r) => ({
+    billedPaise: t.billedPaise + r.billedPaise,
+    paidPaise: t.paidPaise + r.paidPaise,
+    balancePaise: t.balancePaise + r.balancePaise,
+    dueStudents: t.dueStudents + (r.balancePaise > 0 ? 1 : 0),
+  }), { billedPaise: 0, paidPaise: 0, balancePaise: 0, dueStudents: 0 });
+  return res.json({ totals, students: rows });
+}));
+
+router.get("/platform/schools/:schoolId/students/:studentId/record", requirePlatform, asyncRoute(async (req, res) => {
+  const { schoolId, studentId } = req.params;
+  const student = await prisma.student.findFirst({
+    where: { id: studentId, schoolId },
+    select: {
+      id: true, fullName: true, admissionNo: true, status: true, dateOfBirth: true, gender: true,
+      classroom: { select: { name: true, section: true } },
+      guardianLinks: {
+        include: { guardian: { select: { fullName: true, phone: true, relationship: true } } },
+        orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+      },
+    },
+  });
+  if (!student) return res.status(404).json({ error: "STUDENT_NOT_FOUND" });
+  const [att, card, feesRows] = await Promise.all([
+    prisma.studentAttendance.findMany({
+      where: { schoolId, studentId },
+      select: { localDate: true, status: true, entryAt: true, exitAt: true },
+      orderBy: { localDate: "desc" },
+    }),
+    prisma.cardCredential.findFirst({
+      where: { schoolId, studentId, kind: "NFC", status: "ACTIVE" },
+      select: { uidLast4: true, issuedAt: true, lastUsedAt: true },
+      orderBy: { issuedAt: "desc" },
+    }),
+    ownerFeesDetail(schoolId),
+  ]);
+  const counts = { marked: att.length, present: 0, late: 0, absent: 0, onLeave: 0, halfDay: 0 };
+  for (const r of att) {
+    if (r.status === "PRESENT") counts.present += 1;
+    else if (r.status === "LATE") counts.late += 1;
+    else if (r.status === "ABSENT") counts.absent += 1;
+    else if (r.status === "ON_LEAVE") counts.onLeave += 1;
+    else if (r.status === "HALF_DAY") counts.halfDay += 1;
+  }
+  const attended = counts.present + counts.late + counts.halfDay;
+  const fees = feesRows.find((f) => f.id === studentId) || null;
+  const { guardianLinks, classroom, ...basic } = student;
+  return res.json({
+    student: { ...basic, classLabel: classLabel(classroom) },
+    guardians: guardianLinks.map((g) => ({
+      name: g.guardian.fullName, phone: g.guardian.phone,
+      relationship: g.guardian.relationship || g.relation || null, isPrimary: g.isPrimary,
+    })),
+    card: card ? { linked: true, last4: card.uidLast4, issuedAt: card.issuedAt, lastUsedAt: card.lastUsedAt } : { linked: false },
+    attendance: {
+      ...counts,
+      percentage: counts.marked ? Math.round((attended / counts.marked) * 100) : null,
+      recent: att.slice(0, 10).map((r) => ({
+        localDate: String(r.localDate).slice(0, 10), status: r.status, entryAt: r.entryAt, exitAt: r.exitAt,
+      })),
+    },
+    fees: fees ? {
+      billedPaise: fees.billedPaise, paidPaise: fees.paidPaise, balancePaise: fees.balancePaise,
+      status: fees.status, lastPayment: fees.lastPayment,
+    } : null,
+  });
+}));
+
 // Phase 64: owner kisi member ke account me "View as" karke ghus
 // sakta hai — koi teacher/parent atak jaye to unki asal screen
 // dekhkar madad karne ke liye (shakir ki ask). Ye nakli login
