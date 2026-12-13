@@ -81,3 +81,19 @@ router.beforeEach((to) => {
   if (to.path === "/scanner" && role === "PARENT") return "/parent";
   return true;
 });
+
+// Phase 92 (live bug, 13 Dec 2026): naya deploy hote hi purane
+// khule tab ke page-chunks server se hat jate hain — sidebar click
+// par chunk load fail hota aur page chup-chaap wahi ruk jata
+// (shakir: "click karne par page open nahi ho raha, thodi der
+// baad khul jata hai"). Ab chunk fail ho to page ek baar khud
+// reload hokar naye version par aa jata hai; loop rokne ke liye
+// sessionStorage me nishan lagta hai.
+router.onError((err, to) => {
+  const msg = String(err?.message || err || "");
+  if (!/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg)) return;
+  const KEY = "ss_chunk_reload";
+  if (sessionStorage.getItem(KEY) === to.fullPath) return;
+  sessionStorage.setItem(KEY, to.fullPath);
+  window.location.assign(to.fullPath);
+});
