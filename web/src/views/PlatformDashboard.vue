@@ -191,7 +191,7 @@ function openStudent(s) {
         placeholder="Search any school, teacher, parent or student — by name or mobile number…"
         autocomplete="off"
       />
-      <p class="text-[11px] text-slate-400 mt-1">Naam, login email, mobile number ya admission number — kisi bhi school me milega.</p>
+      <p class="text-[11px] text-slate-400 mt-1">Name, login email, mobile number or admission number — across every school.</p>
     </div>
 
     <div v-if="loading" class="card text-slate-500">Loading platform data…</div>

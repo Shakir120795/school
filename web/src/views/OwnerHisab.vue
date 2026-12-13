@@ -46,7 +46,7 @@ async function load() {
       rateForm.value[s.id] = hisab?.perStudentRatePaise != null ? String(Math.round(hisab.perStudentRatePaise / 100)) : "";
     }
     rows.value = out;
-  } catch (e) { error.value = "Payments load nahi hua — dobara try karo."; }
+  } catch (e) { error.value = "Payments could not be loaded — please try again."; }
   loading.value = false;
 }
 async function addPayment(s) {
@@ -61,14 +61,14 @@ async function addPayment(s) {
     if (!r.ok) throw new Error(r.json.error || "failed");
     msg.value = `${s.name}: ${rs(rupees * 100)} jama ho gaya.`;
     await load();
-  } catch (e) { error.value = "Payment save nahi hua."; }
+  } catch (e) { error.value = "Payment could not be saved."; }
   busyId.value = "";
 }
 async function deletePayment(s, p) {
   if (!confirm(`${s.name} ki ${rs(p.amountPaise)} wali payment entry delete kar dun?`)) return;
   const r = await api(`/platform/payments/${p.id}`, { method: "DELETE", school: false });
-  if (r.ok) { msg.value = "Payment entry delete ho gayi."; await load(); }
-  else error.value = "Delete nahi hua.";
+  if (r.ok) { msg.value = "Payment entry deleted."; await load(); }
+  else error.value = "Delete failed.";
 }
 // Phase 68: school ko payment alert — uske admin/staff ke
 // inbox (bell) me jayega, hisab server apne aap jodta hai.
@@ -82,10 +82,10 @@ async function sendAlert(s) {
     });
     if (!r.ok) {
       error.value = r.json?.error === "HISAB_NOT_SETUP"
-        ? "Is school ka hisab setup nahi hai — pehle Console se Apply database updates chalao."
+        ? "Billing is not set up for this school — run Apply database updates in the Console first."
         : r.json?.error === "NO_STAFF_TO_ALERT"
-          ? "Is school me koi admin/staff hi nahi hai — alert kise bhejun?"
-          : "Alert nahi gaya — dobara try karo.";
+          ? "This school has no admin/staff to alert."
+          : "Alert could not be sent — please try again.";
       return;
     }
     msg.value = `${s.name}: payment alert bhej diya — ${r.json.sentTo} logo ko mila.`;
@@ -98,7 +98,7 @@ async function saveRate(s) {
   busyId.value = "rate-" + s.id;
   const r = await api(`/platform/schools/${s.id}/rate`, { method: "PATCH", school: false, body: { rateRupees: rupees } });
   if (r.ok) { msg.value = `${s.name} ka rate ${rs(rupees * 100)}/student ho gaya.`; await load(); }
-  else error.value = r.json?.error === "DB_UPDATE_PENDING" ? "Rate wala column abhi live nahi — Console se Apply database updates chalao." : "Rate save nahi hua.";
+  else error.value = r.json?.error === "DB_UPDATE_PENDING" ? "Rate is not live yet — run Apply database updates in the Console." : "Rate could not be saved.";
   busyId.value = "";
 }
 onMounted(load);
@@ -107,20 +107,20 @@ onMounted(load);
 <template>
   <section>
     <h1 class="text-xl font-extrabold">💰 Payments</h1>
-    <p class="text-sm text-slate-500 mt-0.5">Har school ka kul hisab ek jagah — kitna banta hai, kitna mila, kitna baaki.</p>
+    <p class="text-sm text-slate-500 mt-0.5">Every school's billing in one place — charged, received and balance.</p>
 
     <div v-if="error" class="card bg-rose-50 text-rose-600 text-sm font-semibold mt-3 flex items-center gap-2">
       <span>{{ error }}</span>
-      <button type="button" class="btn btn-ghost !w-auto !py-1.5 !px-3 text-xs ml-auto" @click="load">🔄 Dobara try karo</button>
+      <button type="button" class="btn btn-ghost !w-auto !py-1.5 !px-3 text-xs ml-auto" @click="load">🔄 Try again</button>
     </div>
     <div v-if="msg" class="card bg-emerald-50 text-emerald-700 text-sm font-semibold mt-3">{{ msg }}</div>
-    <div v-if="loading" class="card text-slate-500 text-sm mt-3 animate-pulse">Loading hisab…</div>
+    <div v-if="loading" class="card text-slate-500 text-sm mt-3 animate-pulse">Loading billing…</div>
 
     <template v-else>
       <div class="grid grid-cols-3 gap-3 mt-4">
         <div class="card !mb-0 text-center"><div class="text-xl sm:text-2xl font-extrabold">{{ rs(totals.charge) }}</div><div class="text-xs text-slate-500 font-semibold">Kul charge</div></div>
-        <div class="card !mb-0 text-center"><div class="text-xl sm:text-2xl font-extrabold text-emerald-600">{{ rs(totals.received) }}</div><div class="text-xs text-slate-500 font-semibold">Mil gaya</div></div>
-        <div class="card !mb-0 text-center"><div class="text-xl sm:text-2xl font-extrabold text-rose-600">{{ rs(totals.due) }}</div><div class="text-xs text-slate-500 font-semibold">Baaki</div></div>
+        <div class="card !mb-0 text-center"><div class="text-xl sm:text-2xl font-extrabold text-emerald-600">{{ rs(totals.received) }}</div><div class="text-xs text-slate-500 font-semibold">Received</div></div>
+        <div class="card !mb-0 text-center"><div class="text-xl sm:text-2xl font-extrabold text-rose-600">{{ rs(totals.due) }}</div><div class="text-xs text-slate-500 font-semibold">Balance</div></div>
       </div>
 
       <div v-for="s in rows" :key="s.id" class="card mt-3">
@@ -129,8 +129,8 @@ onMounted(load);
           <span class="chip bg-slate-100 text-slate-500">{{ s.slug }}</span>
           <span class="ml-auto flex flex-wrap gap-1.5">
             <span class="chip bg-slate-100 text-slate-600 font-bold">{{ s.hisab ? s.hisab.students : "—" }} students</span>
-            <span class="chip bg-emerald-100 text-emerald-700 font-bold">Mila: {{ s.hisab ? rs(s.hisab.receivedPaise) : "—" }}</span>
-            <span class="chip font-bold" :class="s.hisab && s.hisab.balancePaise > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'">Baaki: {{ s.hisab ? rs(s.hisab.balancePaise) : "—" }}</span>
+            <span class="chip bg-emerald-100 text-emerald-700 font-bold">Received: {{ s.hisab ? rs(s.hisab.receivedPaise) : "—" }}</span>
+            <span class="chip font-bold" :class="s.hisab && s.hisab.balancePaise > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'">Balance: {{ s.hisab ? rs(s.hisab.balancePaise) : "—" }}</span>
           </span>
         </div>
 
@@ -148,7 +148,7 @@ onMounted(load);
             </div>
             <button class="btn btn-ghost !w-auto !py-2 text-sm" :disabled="busyId === 'rate-' + s.id" @click="saveRate(s)">Rate save</button>
             <div class="flex-1 min-w-[140px]">
-              <label class="label">Payment mila ₹</label>
+              <label class="label">Payment received ₹</label>
               <input v-model="payForm[s.id].rupees" class="input" type="number" min="1" placeholder="e.g. 5000" />
             </div>
             <div class="flex-1 min-w-[140px]">
@@ -165,17 +165,17 @@ onMounted(load);
               <span class="text-xs text-slate-400 ml-auto">{{ fmtDate(p.receivedAt) }}</span>
               <button type="button" class="text-rose-500 text-xs font-bold" @click="deletePayment(s, p)">Delete</button>
             </div>
-            <p v-if="s.hisab.payments.length > 8" class="text-xs text-slate-400 mt-1">…aur {{ s.hisab.payments.length - 8 }} purani entries (Console me poori list).</p>
+            <p v-if="s.hisab.payments.length > 8" class="text-xs text-slate-400 mt-1">…and {{ s.hisab.payments.length - 8 }} older entries (full list in the Console).</p>
           </div>
-          <p v-else class="text-sm text-slate-400 mt-3">Abhi tak koi payment nahi mila.</p>
+          <p v-else class="text-sm text-slate-400 mt-3">No payment received yet.</p>
 
           <div class="border-t border-slate-100 mt-4 pt-3">
-            <div class="font-semibold text-sm mb-2">🔔 School ko payment alert bhejo</div>
+            <div class="font-semibold text-sm mb-2">🔔 Send payment alert to school</div>
             <div class="flex flex-wrap gap-2">
               <input v-model="alertForm[s.id]" class="input flex-1 min-w-[200px]" type="text" placeholder="Apna note (optional) — jaise: is hafte bhej dein" />
-              <button class="btn btn-primary !w-auto !py-2 text-sm" :disabled="alertBusy === s.id" @click="sendAlert(s)">{{ alertBusy === s.id ? "Bhej raha hai…" : "🔔 Alert bhejo" }}</button>
+              <button class="btn btn-primary !w-auto !py-2 text-sm" :disabled="alertBusy === s.id" @click="sendAlert(s)">{{ alertBusy === s.id ? "Sending…" : "🔔 Send alert" }}</button>
             </div>
-            <p class="text-xs text-slate-400 mt-1.5">Alert school ke admin/staff ke bell 🔔 me jayega — kul charge, mila aur baaki apne aap likha jayega.</p>
+            <p class="text-xs text-slate-400 mt-1.5">The alert goes to the school admin/staff bell 🔔 with charge, received and balance filled in.</p>
           </div>
         </template>
       </div>

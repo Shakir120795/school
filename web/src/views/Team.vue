@@ -57,7 +57,7 @@ const roleChip = (r) =>
   ({ SCHOOL_ADMIN: "bg-violet-100 text-violet-700", PRINCIPAL: "bg-indigo-100 text-indigo-700", TEACHER: "bg-sky-100 text-sky-700", STAFF: "bg-slate-200 text-slate-600", PARENT: "bg-emerald-100 text-emerald-700" })[r];
 
 const removedList = ref([]);
-const REASON_LABEL = { LEFT_SCHOOL: "Naam katwaya — school chhoda", RESIGNED: "Staff ne chhoda", DUPLICATE: "Duplicate ID galti se bani", OTHER: "Other" };
+const REASON_LABEL = { LEFT_SCHOOL: "Left the school", RESIGNED: "Resigned", DUPLICATE: "Duplicate account", OTHER: "Other" };
 async function load() {
   loading.value = true;
   try {
@@ -87,7 +87,7 @@ async function createLogin() {
   const r = await api(`/schools/${sid}/users`, { method: "POST", body });
   if (r.status === 201) {
     msg.value = f.role === "TEACHER"
-      ? `${f.fullName} added — login mobile OTP se hoga, ID/password nahi hai.`
+      ? `${f.fullName} added — login is by mobile OTP.`
       : `Login created for ${f.email} (${f.role}). Share the password with them securely.`;
     form.value = { fullName: "", email: "", password: "", role: "TEACHER", phone: "", guardianPhone: "" };
     load();
@@ -369,7 +369,7 @@ onMounted(loadActivity);
   <div v-if="removeTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="removeTarget = null">
     <div class="card w-full max-w-md">
       <h2 class="font-bold mb-1">Remove {{ removeTarget.user.fullName }}?</h2>
-      <p class="text-sm text-slate-500 mb-3">{{ removeTarget.role.replace("_", " ") }} — unka login band ho jayega. Pehle wajah chuno:</p>
+      <p class="text-sm text-slate-500 mb-3">{{ removeTarget.role.replace("_", " ") }} — their login will stop. Choose a reason first:</p>
       <div class="grid gap-2 mb-3">
         <label v-for="(label, key) in REASON_LABEL" :key="key" class="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2 text-sm cursor-pointer">
           <input type="radio" :value="key" v-model="removeForm.reason" /> {{ label }}

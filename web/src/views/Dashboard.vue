@@ -203,7 +203,7 @@ onMounted(() => { if (role !== "PARENT" && role !== "PLATFORM_ADMIN") { load(); 
     <div v-if="platformDue && platformDue.duePaise > 0" class="rounded-3xl border border-amber-300 bg-amber-50 px-4 py-3 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
       <span class="text-sm">💰 <b>Platform payment due: {{ inrDue(platformDue.duePaise) }}</b></span>
       <span class="text-xs text-slate-500">Kul {{ inrDue(platformDue.totalChargePaise) }} ({{ platformDue.students }} students × {{ inrDue(platformDue.perStudentRatePaise) }}) · Mila {{ inrDue(platformDue.receivedPaise) }}</span>
-      <span class="text-xs text-amber-700 font-medium ml-auto">Payment ke liye platform owner se sampark karein.</span>
+      <span class="text-xs text-amber-700 font-medium ml-auto">Please contact the platform owner for payment.</span>
     </div>
     <!-- Header — Phase 44b: school ki apni band, peeche bada halka
          logo/initials watermark ke roop me (cards ke upar nahi,

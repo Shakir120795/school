@@ -174,7 +174,7 @@ async function toggleMemberStatus(s, m) {
   if (r.status === 200) { msg.value = `${m.fullName} is now ${status} at ${s.name}.`; await refreshMembers(s); }
   else err.value = r.json?.error || "Status change failed";
 }
-const REASON_LABEL = { LEFT_SCHOOL: "Naam katwaya — school chhoda", RESIGNED: "Staff ne chhoda", DUPLICATE: "Duplicate ID galti se bani", OTHER: "Other" };
+const REASON_LABEL = { LEFT_SCHOOL: "Left the school", RESIGNED: "Resigned", DUPLICATE: "Duplicate account", OTHER: "Other" };
 const removedList = ref([]);
 const removeTarget = ref(null);
 const removeForm = ref({ reason: "LEFT_SCHOOL", note: "" });
@@ -217,7 +217,7 @@ async function removeSchool(s) {
   if (!pw) return;
   const r = await api(`/platform/schools/${s.id}`, { method: "DELETE", school: false, body: { password: pw } });
   if (r.status === 200) { msg.value = `${s.name} and all its data have been deleted.`; await load(); }
-  else if (r.json?.error === "WRONG_PASSWORD") err.value = "Password galat hai — school delete nahi hua.";
+  else if (r.json?.error === "WRONG_PASSWORD") err.value = "Wrong password — the school was not deleted.";
   else err.value = r.json?.error || "Delete failed";
 }
 // Phase 29 WS2: platform activity log — every AuditLog row across
@@ -589,7 +589,7 @@ onMounted(async () => {
     <div class="card mb-4" id="tool-2fa">
       <div class="flex flex-wrap items-center gap-2 mb-2">
         <h2 class="font-bold">🔐 Owner Login 2FA</h2>
-        <span class="text-xs text-slate-400">Master chabi par dusra tala — password + authenticator code</span>
+        <span class="text-xs text-slate-400">A second lock on the master key — password + authenticator code</span>
       </div>
       <TotpSetup />
     </div>
@@ -690,7 +690,7 @@ onMounted(async () => {
     <div v-if="removeTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="removeTarget = null">
       <div class="card w-full max-w-md">
         <h2 class="font-bold mb-1">Remove {{ removeTarget.member.fullName }}?</h2>
-        <p class="text-sm text-slate-500 mb-3">{{ removeTarget.member.role }} · {{ removeTarget.school.name }} — unka login band ho jayega. Pehle wajah chuno:</p>
+        <p class="text-sm text-slate-500 mb-3">{{ removeTarget.member.role }} · {{ removeTarget.school.name }} — their login will stop. Choose a reason first:</p>
         <div class="grid gap-2 mb-3">
           <label v-for="(label, key) in REASON_LABEL" :key="key" class="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2 text-sm cursor-pointer">
             <input type="radio" :value="key" v-model="removeForm.reason" /> {{ label }}

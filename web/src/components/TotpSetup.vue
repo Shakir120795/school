@@ -94,7 +94,7 @@ async function disable() {
 
       <div v-if="backupCodes.length" class="rounded-2xl border border-amber-200 bg-amber-50 p-4 mb-3">
         <p class="font-bold text-sm mb-1">🗝️ Backup codes — abhi likh kar safe jagah rakho</p>
-        <p class="text-xs text-slate-600 mb-2">Phone kho jaye to inme se ek code login par chalega. Har code sirf ek baar. Ye dobara nahi dikhenge.</p>
+        <p class="text-xs text-slate-600 mb-2">If you lose your phone, one of these codes works at login. Each code works once. They will not be shown again.</p>
         <div class="grid grid-cols-2 gap-1 font-mono font-bold text-sm">
           <span v-for="c in backupCodes" :key="c">{{ c }}</span>
         </div>
@@ -109,10 +109,10 @@ async function disable() {
       </template>
 
       <template v-if="!enabled && secret">
-        <p class="text-sm mb-2"><b>Step 1:</b> Authenticator app se ye QR scan karo.</p>
+        <p class="text-sm mb-2"><b>Step 1:</b> Scan this QR with your authenticator app.</p>
         <img v-if="qrImg" :src="qrImg" alt="2FA QR code" class="w-44 h-44 rounded-2xl border border-slate-200 mb-2" />
-        <p class="text-xs text-slate-500 mb-3">Scan na ho to ye key haath se daalo: <code class="font-mono font-bold break-all">{{ secret }}</code></p>
-        <p class="text-sm mb-2"><b>Step 2:</b> App me dikh raha 6-digit code yahan daalo.</p>
+        <p class="text-xs text-slate-500 mb-3">If scanning does not work, enter this key manually: <code class="font-mono font-bold break-all">{{ secret }}</code></p>
+        <p class="text-sm mb-2"><b>Step 2:</b> Enter the 6-digit code shown in the app.</p>
         <div class="flex gap-2">
           <input v-model="setupCode" type="text" inputmode="numeric" maxlength="6" class="input !w-40 !text-xl !tracking-[0.3em] text-center font-bold" placeholder="••••••" />
           <button class="btn btn-primary !w-auto px-5" :disabled="busy" @click="confirmEnable">Confirm & Turn ON</button>

@@ -50,8 +50,8 @@ onMounted(load);
 
 <template>
   <section>
-    <h1 class="text-xl font-extrabold">🎫 Support — sab schools ke tickets</h1>
-    <p class="text-sm text-slate-500 mt-0.5">Kaunsi school me kya dikkat chal rahi hai — sab ek nazar me. Jawab school/teacher deta hai; tum sirf nazar rakho.</p>
+    <h1 class="text-xl font-extrabold">🎫 Support — tickets from all schools</h1>
+    <p class="text-sm text-slate-500 mt-0.5">Every school's open issues at a glance. The school/teacher replies; you just keep watch.</p>
 
     <div class="flex flex-wrap gap-1.5 mt-4">
       <button type="button" class="chip !px-3 !py-1.5 font-bold" :class="status === '' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'" @click="setStatus('')">All ({{ total }})</button>
@@ -65,7 +65,7 @@ onMounted(load);
 
     <div class="card mt-3 !p-0 overflow-hidden">
       <p v-if="loading" class="p-4 text-sm text-slate-400 animate-pulse">Loading tickets…</p>
-      <p v-else-if="!items.length" class="p-4 text-sm text-slate-400">Koi ticket nahi mila.</p>
+      <p v-else-if="!items.length" class="p-4 text-sm text-slate-400">No tickets found.</p>
       <button v-for="t in items" :key="t.id" type="button" class="w-full text-left px-4 py-3 border-b border-slate-100 last:border-0 hover:bg-slate-50" @click="openTicket(t)">
         <span class="flex flex-wrap items-center gap-2">
           <span class="font-bold">#{{ t.ticketNo }} {{ t.subject }}</span>
@@ -90,14 +90,14 @@ onMounted(load);
         <span class="font-extrabold">#{{ detail.ticket.ticketNo }} {{ detail.ticket.subject }}</span>
         <span class="chip font-bold" :class="statusChip(detail.ticket.status)">{{ detail.ticket.status.replace("_", " ") }}</span>
         <span class="chip bg-slate-100 text-slate-600">{{ detail.ticket.schoolName }}</span>
-        <button type="button" class="ml-auto text-xs font-bold text-slate-400" @click="detail = null">✕ Band karo</button>
+        <button type="button" class="ml-auto text-xs font-bold text-slate-400" @click="detail = null">✕ Close</button>
       </div>
       <div class="mt-3 space-y-2">
         <div v-for="m in detail.messages" :key="m.id" class="rounded-xl px-3 py-2 text-sm" :class="m.isStaff ? 'bg-brand-50' : 'bg-slate-50'">
           <div class="text-xs font-bold text-slate-500">{{ m.authorName }} · {{ m.isStaff ? "School" : "Parent" }} · {{ fmtWhen(m.createdAt) }}</div>
           <div class="mt-0.5">{{ m.body }}</div>
         </div>
-        <p v-if="!detail.messages.length" class="text-sm text-slate-400">Abhi koi message nahi.</p>
+        <p v-if="!detail.messages.length" class="text-sm text-slate-400">No messages yet.</p>
       </div>
     </div>
   </section>

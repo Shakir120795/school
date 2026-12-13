@@ -201,10 +201,10 @@ const pRemoveNote = ref("");
 const pRemoveBusy = ref(false);
 const pRemoveError = ref("");
 const P_REASONS = [
-  { v: "LEFT_SCHOOL", label: "School chhod gaya" },
+  { v: "LEFT_SCHOOL", label: "Left the school" },
   { v: "RESIGNED", label: "Resign kar diya" },
   { v: "DUPLICATE", label: "Duplicate ID hai" },
-  { v: "OTHER", label: "Other (note zaroori)" },
+  { v: "OTHER", label: "Other (note required)" },
 ];
 function openMemberRemove(m) {
   pRemoveTarget.value = m; pRemoveReason.value = "LEFT_SCHOOL";
@@ -213,7 +213,7 @@ function openMemberRemove(m) {
 async function confirmMemberRemove() {
   if (!pRemoveTarget.value || pRemoveBusy.value) return;
   if (pRemoveReason.value === "OTHER" && !pRemoveNote.value.trim()) {
-    pRemoveError.value = "Other ke liye note zaroori hai.";
+    pRemoveError.value = "A note is required for Other.";
     return;
   }
   pRemoveBusy.value = true; pRemoveError.value = "";
@@ -223,7 +223,7 @@ async function confirmMemberRemove() {
       body: { reason: pRemoveReason.value, note: pRemoveNote.value.trim() || undefined },
     });
     if (!r.ok) {
-      pRemoveError.value = r.json?.error === "CANNOT_REMOVE_SELF" ? "Khud ko remove nahi kar sakte." : "Remove nahi hua — dobara try karo.";
+      pRemoveError.value = r.json?.error === "CANNOT_REMOVE_SELF" ? "You cannot remove yourself." : "Remove failed — please try again.";
       return;
     }
     pRemoveTarget.value = null;
@@ -304,7 +304,7 @@ async function addTeacher() {
       body: { address: newTeacher.value.address, guardianName: newTeacher.value.guardianName },
     });
   }
-  note(p, "Teacher added — login mobile OTP se hoga.");
+  note(p, "Teacher added — login is by mobile OTP.");
   newTeacher.value = { phone: "", fullName: "", displayName: "", address: "", guardianName: "" };
   load();
 }
@@ -312,7 +312,7 @@ async function addTeacher() {
 // Attendance machine PIN se lagegi (neeche fingerprint wala hissa).
 async function addHelper() {
   const r = await api(`/schools/${sid}/staff-helpers`, { method: "POST", body: { ...newHelper.value } });
-  note(r, "Staff helper added — ab neeche uska fingerprint PIN set karo.");
+  note(r, "Staff added — now set their fingerprint PIN below.");
   if (r.status === 201) { newHelper.value = { fullName: "", address: "", guardianName: "" }; load(); }
 }
 const detailEditFor = ref(null);
@@ -321,10 +321,10 @@ async function saveDetail(t) {
   const r = await api(`/schools/${sid}/teachers/${t.id}/detail`, { method: "PATCH", body: { ...detailDraft.value } });
   if (r.status === 200) {
     t.address = r.json.address; t.guardianName = r.json.guardianName;
-    detailEditFor.value = null; phoneMsg.value = "Detail save ho gayi.";
+    detailEditFor.value = null; phoneMsg.value = "Detail saved.";
   } else phoneMsg.value = r.json?.error === "DB_UPDATE_NEEDED"
-    ? "Pehle owner Console se Apply database updates chalao, phir detail save hogi."
-    : "Detail save nahi hui.";
+    ? "Run Apply database updates in the owner Console first, then save the detail."
+    : "Detail could not be saved.";
 }
 async function doAssign() {
   note(await api(`/schools/${sid}/teacher-assignments`, { method: "POST", body: { ...assign.value, academicYearId: assign.value.academicYearId || years.value[0]?.id } }), "Assignment saved.");
@@ -445,7 +445,7 @@ const phoneDraft = ref("");
 const phoneMsg = ref("");
 async function saveTeacherPhone(t) {
   const digits = phoneDraft.value.replace(/\D/g, "").slice(-10);
-  if (digits.length !== 10) { phoneMsg.value = "10-digit mobile number daalo."; return; }
+  if (digits.length !== 10) { phoneMsg.value = "Enter a 10-digit mobile number."; return; }
   const r = await api(`/schools/${sid}/users/${t.membershipId}`, { method: "PATCH", body: { phone: digits } });
   if (r.status === 200) {
     t.phone = digits;
@@ -462,16 +462,16 @@ const cardEditFor = ref(null);
 const cardDraft = ref("");
 async function saveTeacherCard(t) {
   const digits = cardDraft.value.replace(/\D/g, "");
-  if (digits.length < 6) { phoneMsg.value = "Card par chhapa poora number daalo."; return; }
+  if (digits.length < 6) { phoneMsg.value = "Enter the full number printed on the card."; return; }
   const r = await api(`/schools/${sid}/staff-card`, { method: "POST", body: { teacherProfileId: t.id, cardNo: digits } });
   if (r.status === 200 || r.status === 201) {
     t.cardLast4 = digits.slice(-4);
     cardEditFor.value = null;
     phoneMsg.value = `${t.displayName} ka card link ho gaya — machine par sync ho jayega, tap se entry/exit chalega.`;
   } else if (r.json?.error === "DB_UPDATE_NEEDED") {
-    phoneMsg.value = "Pehle owner Console se Database Update chalao, phir card link hoga.";
+    phoneMsg.value = "Run the Database Update in the owner Console first, then link the card.";
   } else if (r.json?.error === "CARD_IN_USE") {
-    phoneMsg.value = "Ye card number pehle se kisi aur ke naam hai.";
+    phoneMsg.value = "This card number is already linked to someone else.";
   } else {
     phoneMsg.value = `Card link nahi hua (${r.json?.error || r.status}).`;
   }
@@ -536,7 +536,7 @@ function printTeacherCards(list) {
     <div v-if="tab === 'students'">
       <div class="flex flex-wrap gap-2 items-center mb-4">
         <button type="button" class="btn btn-primary" @click="showAdd = !showAdd">{{ showAdd ? "✕ Close form" : "＋ Add student" }}</button>
-        <span class="text-xs text-slate-400">Naya admission? Neeche Parents section me <b>Quick admission</b> hai — student + parent ek hi baar me.</span>
+        <span class="text-xs text-slate-400">New admission? Use <b>Quick admission</b> below — student and parent in one go.</span>
       </div>
       <form v-if="showAdd" class="card grid md:grid-cols-4 gap-3 mb-4" @submit.prevent="addStudent">
         <div><label class="label">Admission No</label><input v-model="newStudent.admissionNo" required class="input" /></div>
@@ -561,7 +561,7 @@ function printTeacherCards(list) {
       <form v-if="editing" class="card grid md:grid-cols-4 gap-3 mb-4 !border-brand-300" @submit.prevent="saveEdit">
         <div class="md:col-span-4 font-bold">Edit student</div>
         <div><label class="label">Admission No</label><input v-model="editing.admissionNo" required class="input" /></div>
-        <div class="md:col-span-2"><label class="label">📱 Parent mobile (OTP login — isi number par OTP jayega)</label><input v-model="editing.parentPhone" type="tel" inputmode="numeric" maxlength="13" class="input !text-lg font-semibold" placeholder="10-digit mobile number" /></div>
+        <div class="md:col-span-2"><label class="label">📱 Parent mobile (OTP is sent to this number)</label><input v-model="editing.parentPhone" type="tel" inputmode="numeric" maxlength="13" class="input !text-lg font-semibold" placeholder="10-digit mobile number" /></div>
         <div><label class="label">Full name</label><input v-model="editing.fullName" required class="input" /></div>
         <div><label class="label">Roll No</label><input v-model="editing.rollNo" class="input" /></div>
         <div><label class="label">Photo URL</label><input v-model="editing.photoUrl" class="input" placeholder="https://…" /></div>
@@ -691,7 +691,7 @@ function printTeacherCards(list) {
       <div class="card mb-4">
         <div class="flex flex-wrap gap-2">
           <input v-model="teacherQuery" class="input flex-1 min-w-[200px]" placeholder="Search teacher by name…" />
-          <button v-if="canManage && teachers.length" type="button" class="btn btn-ghost" @click="printTeacherCards(teachers)">🖨 Sabke ID card print</button>
+          <button v-if="canManage && teachers.length" type="button" class="btn btn-ghost" @click="printTeacherCards(teachers)">🖨 Print all ID cards</button>
         </div>
         <p v-if="loading" class="text-sm text-slate-400 mt-2 animate-pulse">Loading teachers…</p>
         <p v-else-if="!filteredTeachers.length" class="text-sm text-slate-400 mt-2">{{ teachers.length ? "No teachers match your search." : "No teachers yet." }}</p>
@@ -709,7 +709,7 @@ function printTeacherCards(list) {
           <div class="text-sm text-brand-700" v-if="t.inchargeAssignments?.length">Incharge: {{ t.inchargeAssignments.map(a => className(a.classroomId)).join(", ") }}</div>
           <div class="text-sm mt-1">
             <span v-if="t.phone">📱 <b>{{ t.phone }}</b> <span class="text-slate-400">(OTP login)</span></span>
-            <span v-else class="text-amber-700 font-semibold">📱 Mobile nahi dala — OTP login ke liye zaroori hai</span>
+            <span v-else class="text-amber-700 font-semibold">📱 No mobile added — needed for OTP login</span>
           </div>
           <div v-if="canManage && phoneEditFor === t.id" class="flex flex-wrap gap-2 items-center mt-2">
             <input v-model="phoneDraft" type="tel" inputmode="numeric" maxlength="13" class="input !w-48" placeholder="10-digit mobile" />
@@ -730,12 +730,12 @@ function printTeacherCards(list) {
           </div>
           <div class="text-sm mt-1 flex flex-wrap gap-x-3">
             <span v-if="t.pinLast4">👆 Fingerprint PIN ••••{{ t.pinLast4 }}</span>
-            <span v-else class="text-slate-400">👆 Fingerprint PIN nahi set</span>
+            <span v-else class="text-slate-400">👆 Fingerprint PIN not set</span>
             <span v-if="t.cardLast4">🪪 Card ••••{{ t.cardLast4 }}</span>
-            <span v-else class="text-slate-400">🪪 Card nahi link</span>
+            <span v-else class="text-slate-400">🪪 Card not linked</span>
           </div>
           <div v-if="canManage && cardEditFor === t.id" class="flex flex-wrap gap-2 items-center mt-2">
-            <input v-model="cardDraft" type="text" inputmode="numeric" maxlength="12" class="input !w-52" placeholder="Card par chhapa number" />
+            <input v-model="cardDraft" type="text" inputmode="numeric" maxlength="12" class="input !w-52" placeholder="Number printed on the card" />
             <button type="button" class="btn btn-primary !py-1.5" @click="saveTeacherCard(t)">Link card</button>
             <button type="button" class="btn btn-ghost !py-1.5" @click="cardEditFor = null">Cancel</button>
           </div>
@@ -809,7 +809,7 @@ function printTeacherCards(list) {
       <!-- Phase 67: Staff & Parents ki logins — remove yahi se -->
       <div v-if="canManage" class="card mt-4">
         <div class="font-semibold mb-1">Logins — Staff &amp; Parents</div>
-        <p class="text-sm text-slate-500 mb-2">Kisi ki login band karni ho to Remove dabao — wajah darj hogi aur login turant band ho jayegi.</p>
+        <p class="text-sm text-slate-500 mb-2">To stop someone's login, press Remove — the reason is recorded and login stops immediately.</p>
         <div v-for="m in memberList" :key="m.id" class="flex flex-wrap items-center gap-2 py-2 border-b border-slate-50 last:border-0">
           <span class="font-semibold text-sm">{{ m.user?.fullName || "—" }}</span>
           <span class="badge bg-slate-100 text-slate-600">{{ m.role }}</span>
@@ -818,7 +818,7 @@ function printTeacherCards(list) {
           <a v-if="pWaHref(m.user?.phone, m.user?.fullName)" :href="pWaHref(m.user?.phone, m.user?.fullName)" target="_blank" rel="noopener" class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-bold ml-auto">💬 WhatsApp</a>
           <button type="button" class="btn btn-ghost !py-1.5 text-xs !text-rose-600" :class="pWaHref(m.user?.phone, m.user?.fullName) ? '' : 'ml-auto'" @click="openMemberRemove(m)">🗑 Remove</button>
         </div>
-        <p v-if="!memberList.length" class="text-sm text-slate-400">Koi active staff/parent login nahi mila.</p>
+        <p v-if="!memberList.length" class="text-sm text-slate-400">No active staff/parent logins found.</p>
       </div>
     </div>
 
@@ -826,12 +826,12 @@ function printTeacherCards(list) {
     <div v-if="pRemoveTarget" class="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-3" @click.self="pRemoveTarget = null">
       <div class="bg-white rounded-2xl w-full max-w-md p-4 text-left">
         <h2 class="font-extrabold">Remove {{ pRemoveTarget.user?.fullName || "member" }}?</h2>
-        <p class="text-sm text-slate-500 mt-1">{{ pRemoveTarget.role }} · {{ pRemoveTarget.user?.email || "" }}<br />Remove karte hi login band ho jayegi. Record rehta hai.</p>
+        <p class="text-sm text-slate-500 mt-1">{{ pRemoveTarget.role }} · {{ pRemoveTarget.user?.email || "" }}<br />Login stops immediately on removal. The record stays.</p>
         <label class="label mt-3">Reason</label>
         <select v-model="pRemoveReason" class="input">
           <option v-for="r in P_REASONS" :key="r.v" :value="r.v">{{ r.label }}</option>
         </select>
-        <label class="label mt-2">Note <span v-if="pRemoveReason === 'OTHER'">(zaroori)</span></label>
+        <label class="label mt-2">Note <span v-if="pRemoveReason === 'OTHER'">(required)</span></label>
         <input v-model="pRemoveNote" class="input" type="text" placeholder="Koi note…" />
         <p v-if="pRemoveError" class="text-sm text-rose-600 font-semibold mt-2">{{ pRemoveError }}</p>
         <div class="flex gap-2 mt-4">

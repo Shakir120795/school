@@ -93,8 +93,8 @@ async function saveSerial(d) {
 async function syncDevice(d) {
   syncMsg.value = "Syncing…";
   const r = await api(`/schools/${sid}/devices/${d.id}/sync`, { method: "POST", body: {} });
-  if (r.status === 200) syncMsg.value = `${d.name}: ${r.json.queued} card(s)/PIN(s) bheje gaye machine ko.${r.json.skipped ? ` ${r.json.skipped} card(s) ke number app me nahi hain — unhe People me dobara link karo.` : ""} Machine apne aap le lega (thodi der me).`;
-  else syncMsg.value = `Sync nahi ho paya (${r.json?.error || r.status}).`;
+  if (r.status === 200) syncMsg.value = `${d.name}: ${r.json.queued} card(s)/PIN(s) sent to the machine.${r.json.skipped ? ` ${r.json.skipped} card(s) have no number in the app — link them again in People.` : ""} The machine will pick them up shortly.`;
+  else syncMsg.value = `Sync failed (${r.json?.error || r.status}).`;
 }
 async function addDevice() {
   const r = await api(`/schools/${sid}/devices`, { method: "POST", body: device.value });
@@ -157,7 +157,7 @@ async function onLogoFile(e) {
       <div><label class="label">Timezone (IANA)</label><input v-model="school.timezone" class="input" /></div>
       <div><label class="label">School ID (for gate devices)</label><input :value="school.id" readonly class="input bg-slate-50" /></div>
       <div><label class="label">Logo URL (school photo/logo)</label><input v-model="school.logoUrl" class="input" placeholder="https://…/logo.png" /></div>
-      <div><label class="label">…or upload logo photo</label><input type="file" accept="image/*" class="input" @change="onLogoFile" /><p class="text-xs text-slate-400 mt-1">Photo chhoti karke apne aap lag jayegi — phir Save dabao. Yehi logo dashboard, watermark aur parent app me dikhega.</p></div>
+      <div><label class="label">…or upload logo photo</label><input type="file" accept="image/*" class="input" @change="onLogoFile" /><p class="text-xs text-slate-400 mt-1">The photo is resized automatically — then press Save. This logo shows on the dashboard and in the parent app.</p></div>
       <div><label class="label">Address</label><input v-model="school.address" class="input" /></div>
       <div><label class="label">Phone</label><input v-model="school.phone" class="input" /></div>
       <div><label class="label">Email</label><input v-model="school.email" class="input" /></div>
@@ -249,14 +249,14 @@ async function onLogoFile(e) {
       <p v-if="syncMsg" class="text-sm mt-2 text-slate-600">{{ syncMsg }}</p>
       <div class="mt-3 text-sm bg-slate-50 border border-slate-200 rounded-xl p-3">
         <div class="font-semibold mb-1">🪪 RFID / fingerprint machine (gate) — eSSL K30 Pro jaise ADMS wale device</div>
-        <p class="text-slate-600">1) Upar device banao. 2) Machine ka <b>serial number (SN)</b> — machine ke sticker/menu me milta hai — us device ke neeche wale box me save karo. 3) Machine ke menu me <b>ADMS / Cloud Server</b> on karke server address <code class="font-mono">school.thedigitalwork.in</code> daalo aur LAN cable lagao — machine khud jud jayegi aur "Last seen" yahan dikhne lagega. Baccho ke card number app se <b>khud machine me sync</b> ho jate hain (card link karte hi); turant bhejna ho to "Sync cards to machine" dabao. Staff ke liye People me fingerprint PIN set karo aur machine par usi PIN par ungli register karo. Pehla tap = entry, dusra tap = exit; parents ko app me khabar milti hai.</p>
+        <p class="text-slate-600">1) Add the device above. 2) Save the machine's <b>serial number (SN)</b> — printed on its sticker and shown in its menu — in the box under the device. 3) On the machine, turn on <b>ADMS / Cloud Server</b>, set the server address to <code class="font-mono">school.thedigitalwork.in</code> and connect the LAN cable — the machine connects by itself and "Last seen" appears here. Student card numbers <b>sync to the machine automatically</b> when linked; press "Sync cards to machine" to send them right away. For staff, set a fingerprint PIN in People and enrol the finger on the machine under the same PIN. First tap = entry, second tap = exit; parents are notified in the app.</p>
         <div class="font-semibold mb-1 mt-3">📶 WiFi card reader (purana option)</div>
-        <p class="text-slate-600">Agar WiFi reader use ho raha hai to uski settings me har tap ko HTTP POST se <code class="font-mono break-all">https://school.thedigitalwork.in/attendance/nfc-scan</code> par bhejo — headers <code class="font-mono">X-School-Id</code> (upar dikha School ID) aur <code class="font-mono">X-Device-Key</code> (device banate waqt mili key), body <code class="font-mono">{"uid":"CARD-NUMBER"}</code>.</p>
+        <p class="text-slate-600">For a WiFi reader, send each tap as an HTTP POST to <code class="font-mono break-all">https://school.thedigitalwork.in/attendance/nfc-scan</code> with headers <code class="font-mono">X-School-Id</code> (the School ID above) and <code class="font-mono">X-Device-Key</code> (shown when the device was created), body <code class="font-mono">{"uid":"CARD-NUMBER"}</code>.</p>
       </div>
     </div>
 
     <div class="card mt-4">
-      <h2 class="font-bold mb-2">🔐 Login 2FA (apne account ke liye)</h2>
+      <h2 class="font-bold mb-2">🔐 Login 2FA (your account)</h2>
       <TotpSetup />
     </div>
   </div>

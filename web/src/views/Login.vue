@@ -149,8 +149,8 @@ onMounted(async () => {
 // section — Parent / Teacher / School. (Admin/owner ka link
 // jaan-bujh kar kahin nahi: wo owner ka private link hai.)
 const OTHER_LOGINS = [
-  { key: "parent", to: "/login/parent", icon: "👨‍👩‍👧", name: "Parent Login", sub: "Apne bachcho ki attendance, fees aur notices" },
-  { key: "teacher", to: "/login/teacher", icon: "🧑‍🏫", name: "Teacher Login", sub: "Apni classes, roll-call aur homework" },
+  { key: "parent", to: "/login/parent", icon: "👨‍👩‍👧", name: "Parent Login", sub: "Your children's attendance, fees and notices" },
+  { key: "teacher", to: "/login/teacher", icon: "🧑‍🏫", name: "Teacher Login", sub: "Your classes, roll-call and homework" },
   { key: "school", to: "/login/school", icon: "🏫", name: "School Login", sub: "School admin & office team" },
 ];
 
@@ -361,11 +361,11 @@ function finishLogin(old) {
         <div class="grid gap-2">
           <router-link v-if="flavorAllowsLogin('parent')" to="/login/parent" class="flex items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3 hover:bg-slate-50">
             <span class="text-2xl">👨‍👩‍👧</span>
-            <span><span class="block font-bold">Parent Login</span><span class="block text-xs text-slate-500">Apne bachcho ki attendance, fees aur notices</span></span>
+            <span><span class="block font-bold">Parent Login</span><span class="block text-xs text-slate-500">Your children's attendance, fees and notices</span></span>
           </router-link>
           <router-link v-if="flavorAllowsLogin('teacher')" to="/login/teacher" class="flex items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3 hover:bg-slate-50">
             <span class="text-2xl">🧑‍🏫</span>
-            <span><span class="block font-bold">Teacher Login</span><span class="block text-xs text-slate-500">Apni classes, roll-call aur homework</span></span>
+            <span><span class="block font-bold">Teacher Login</span><span class="block text-xs text-slate-500">Your classes, roll-call and homework</span></span>
           </router-link>
           <router-link v-if="flavorAllowsLogin('school')" to="/login/school" class="flex items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3 hover:bg-slate-50">
             <span class="text-2xl">🏫</span>

@@ -78,10 +78,10 @@ const removeNote = ref("");
 const removeBusy = ref(false);
 const removeError = ref("");
 const REASONS = [
-  { v: "LEFT_SCHOOL", label: "School chhod gaya" },
+  { v: "LEFT_SCHOOL", label: "Left the school" },
   { v: "RESIGNED", label: "Resign kar diya" },
   { v: "DUPLICATE", label: "Duplicate ID hai" },
-  { v: "OTHER", label: "Other (note zaroori)" },
+  { v: "OTHER", label: "Other (note required)" },
 ];
 function openRemove(m) {
   removeTarget.value = m; removeReason.value = "LEFT_SCHOOL";
@@ -90,7 +90,7 @@ function openRemove(m) {
 async function confirmRemove() {
   if (!removeTarget.value || removeBusy.value) return;
   if (removeReason.value === "OTHER" && !removeNote.value.trim()) {
-    removeError.value = "Other ke liye note likhna zaroori hai.";
+    removeError.value = "A note is required for Other.";
     return;
   }
   removeBusy.value = true; removeError.value = "";
@@ -103,7 +103,7 @@ async function confirmRemove() {
     removeTarget.value.status = "INACTIVE";
     msg.value = `${removeTarget.value.fullName} ko remove kar diya — uski is school ki login band ho gayi hai.`;
     removeTarget.value = null;
-  } catch (e) { removeError.value = "Remove nahi hua — dobara try karo."; }
+  } catch (e) { removeError.value = "Remove failed — please try again."; }
   removeBusy.value = false;
 }
 async function removeStudentRow(s) {
@@ -112,7 +112,7 @@ async function removeStudentRow(s) {
   if (r.ok) {
     students.value = students.value.filter((x) => x.id !== s.id);
     msg.value = `${s.fullName} remove ho gaya.`;
-  } else err.value = "Student remove nahi hua.";
+  } else err.value = "Student could not be removed.";
 }
 // Phase 72: school delete = slug + owner ka LOGIN PASSWORD
 // (inline box). Dono sahi hon tabhi button active; server bhi
@@ -132,8 +132,8 @@ async function deleteSchool() {
   try {
     const r = await api(`/platform/schools/${schoolId}`, { method: "DELETE", school: false, body: { password: delPassword.value } });
     if (r.ok) router.push("/");
-    else if (r.json?.error === "WRONG_PASSWORD") { delErr.value = "❌ Password galat hai — school delete NAHI hua. Sahi owner password dalo."; delPassword.value = ""; }
-    else delErr.value = "Delete nahi hua — dobara try karo.";
+    else if (r.json?.error === "WRONG_PASSWORD") { delErr.value = "❌ Wrong password — the school was NOT deleted. Enter the correct owner password."; delPassword.value = ""; }
+    else delErr.value = "Delete failed — please try again.";
   } finally { delBusy.value = false; }
 }
 
@@ -155,8 +155,8 @@ async function sendPaymentAlert() {
       alertNote.value = "";
     } else {
       err.value = r.json?.error === "HISAB_NOT_SETUP"
-        ? "Is school ka hisab setup nahi — Console se Apply database updates chalao."
-        : "Alert nahi gaya — dobara try karo.";
+        ? "Billing is not set up for this school — run Apply database updates in the Console."
+        : "Alert could not be sent — please try again.";
     }
   } finally { alertBusy.value = false; }
 }
@@ -246,7 +246,7 @@ async function openRecord(s) {
   recordLoading.value = true;
   try {
     const r = await api(`/platform/schools/${schoolId}/students/${s.id}/record`, { school: false });
-    record.value = r.ok ? r.json : { error: "Record load nahi hua.", name: s.fullName };
+    record.value = r.ok ? r.json : { error: "Record could not be loaded.", name: s.fullName };
   } finally { recordLoading.value = false; }
 }
 const fmtTime = (t) => t ? new Date(t).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -380,13 +380,13 @@ async function addMember() {
           <span>💰 Charge: <b>{{ inr(listEntry.totalChargePaise) }}</b><span class="text-slate-400" v-if="listEntry.perStudentRatePaise != null"> ({{ inr(listEntry.perStudentRatePaise) }}/student)</span></span>
           <span class="text-emerald-700">✅ Received: <b>{{ inr(listEntry.receivedPaise) }}</b></span>
           <span class="text-rose-600">⏳ Due: <b>{{ inr(listEntry.balancePaise) }}</b></span>
-          <button type="button" class="font-bold text-brand-700 ml-auto" @click="router.push({ path: '/console', query: { school: schoolId } })">Console me kholo →</button>
+          <button type="button" class="font-bold text-brand-700 ml-auto" @click="router.push({ path: '/console', query: { school: schoolId } })">Open in Console →</button>
         </div>
         <div class="flex flex-wrap gap-2 mt-3">
-          <input v-model="alertNote" class="input !w-auto flex-1 min-w-[200px] !py-2 text-sm" type="text" placeholder="Payment alert ke saath apna note (optional)" />
-          <button type="button" class="btn btn-primary !w-auto !py-2 text-sm" :disabled="alertBusy" @click="sendPaymentAlert">{{ alertBusy ? "Bhej raha hai…" : "🔔 Payment alert bhejo" }}</button>
+          <input v-model="alertNote" class="input !w-auto flex-1 min-w-[200px] !py-2 text-sm" type="text" placeholder="Note with the payment alert (optional)" />
+          <button type="button" class="btn btn-primary !w-auto !py-2 text-sm" :disabled="alertBusy" @click="sendPaymentAlert">{{ alertBusy ? "Sending…" : "🔔 Send payment alert" }}</button>
         </div>
-        <p class="text-xs text-slate-400 mt-1.5">Alert is school ke admin/staff ke bell 🔔 me jayega — hisab (charge / mila / baaki) apne aap likha jayega. Yehi button Payment tab me bhi hai.</p>
+        <p class="text-xs text-slate-400 mt-1.5">The alert goes to this school's admin/staff bell 🔔 with the charge, received and balance amounts filled in.</p>
       </div>
 
       <p v-if="msg" class="card text-sm text-emerald-800 !bg-emerald-50 !border-emerald-200 mb-4">{{ msg }}</p>
@@ -406,7 +406,7 @@ async function addMember() {
           <div><label class="label">Login ID (email)</label><input v-model="addForm.email" class="input" type="email" required /></div>
           <div><label class="label">Password (min 8)</label><input v-model="addForm.password" class="input" type="text" required minlength="8" /></div>
           <div><label class="label">Phone</label><input v-model="addForm.phone" class="input" /></div>
-          <div v-if="addForm.role === 'PARENT'"><label class="label">Guardian phone (bachche se jodne ke liye — school ke record wala number)</label><input v-model="addForm.guardianPhone" class="input" /></div>
+          <div v-if="addForm.role === 'PARENT'"><label class="label">Guardian phone (the number on the student record)</label><input v-model="addForm.guardianPhone" class="input" /></div>
           <div class="sm:col-span-2"><button class="btn btn-primary" :disabled="addBusy">{{ addBusy ? "Adding…" : "Add login ID" }}</button></div>
         </form>
       </div>
@@ -499,12 +499,12 @@ async function addMember() {
       <div v-else-if="tab === 'attendance'" class="card">
         <div class="flex flex-wrap items-center gap-2 mb-3">
           <input v-model="attDate" type="date" class="input !w-44" @change="loadAttendance" />
-          <button type="button" class="btn btn-ghost !w-auto !py-2 text-sm" @click="attDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); loadAttendance()">Aaj</button>
+          <button type="button" class="btn btn-ghost !w-auto !py-2 text-sm" @click="attDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); loadAttendance()">Today</button>
           <span v-if="attLoading" class="text-sm text-slate-400 animate-pulse">Loading…</span>
         </div>
         <template v-if="attData">
           <div class="flex flex-wrap gap-1.5 mb-3">
-            <span class="chip bg-slate-100 text-slate-600">Kul {{ attData.summary.total }}</span>
+            <span class="chip bg-slate-100 text-slate-600">Total {{ attData.summary.total }}</span>
             <span class="chip bg-green-100 text-green-700 font-bold">Present {{ attData.summary.present }}</span>
             <span class="chip bg-amber-100 text-amber-700 font-bold">Late {{ attData.summary.late }}</span>
             <span class="chip bg-red-100 text-red-700 font-bold">Absent {{ attData.summary.absent }}</span>
@@ -543,10 +543,10 @@ async function addMember() {
         <p v-if="feesLoading" class="text-sm text-slate-400 animate-pulse">Loading fees…</p>
         <template v-else-if="feesData">
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
-            <div class="rounded-xl bg-slate-50 px-3 py-2 text-center"><div class="text-lg font-extrabold">{{ inr(feesData.totals.billedPaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Kul fees bani</div></div>
-            <div class="rounded-xl bg-emerald-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-emerald-700">{{ inr(feesData.totals.paidPaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Mil gayi</div></div>
-            <div class="rounded-xl bg-rose-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-rose-600">{{ inr(feesData.totals.balancePaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Baaki</div></div>
-            <div class="rounded-xl bg-amber-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-amber-600">{{ feesData.totals.dueStudents }}</div><div class="text-[11px] text-slate-500 font-semibold">Bacche baaki wale</div></div>
+            <div class="rounded-xl bg-slate-50 px-3 py-2 text-center"><div class="text-lg font-extrabold">{{ inr(feesData.totals.billedPaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Total fees billed</div></div>
+            <div class="rounded-xl bg-emerald-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-emerald-700">{{ inr(feesData.totals.paidPaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Collected</div></div>
+            <div class="rounded-xl bg-rose-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-rose-600">{{ inr(feesData.totals.balancePaise) }}</div><div class="text-[11px] text-slate-500 font-semibold">Balance</div></div>
+            <div class="rounded-xl bg-amber-50 px-3 py-2 text-center"><div class="text-lg font-extrabold text-amber-600">{{ feesData.totals.dueStudents }}</div><div class="text-[11px] text-slate-500 font-semibold">Students with balance</div></div>
           </div>
           <input v-model="qFees" class="input mb-2" type="search" placeholder="Search student, admission no, class…" />
           <div v-for="s in feesFiltered" :key="s.id" class="py-2.5 border-b border-slate-50 last:border-0 cursor-pointer hover:bg-slate-50 rounded-lg px-1" @click="openRecord(s)">
@@ -563,7 +563,7 @@ async function addMember() {
               <span v-if="s.lastPayment"> · Aakhri payment: <b>{{ inr(s.lastPayment.amountPaise) }}</b> {{ fmtDay(s.lastPayment.at) }} ({{ s.lastPayment.method }}, receipt {{ s.lastPayment.receiptNo }})</span>
             </div>
           </div>
-          <p v-if="!feesFiltered.length" class="text-sm text-slate-400 py-3">Koi student nahi mila.</p>
+          <p v-if="!feesFiltered.length" class="text-sm text-slate-400 py-3">No student found.</p>
         </template>
       </div>
 
@@ -572,11 +572,11 @@ async function addMember() {
       <div v-else-if="tab === 'register'" class="card">
         <p v-if="regLoading" class="text-sm text-slate-400 animate-pulse">Loading register…</p>
         <template v-else-if="regSummary">
-          <p v-if="!regSummary.kitReady" class="text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-3">⚠️ Kit wale columns abhi live nahi — Console se <b>Apply database updates</b> chalao, phir card/tie/belt/cap/bag ki ginti yahan dikhegi. Fees wali ginti abhi bhi sahi hai.</p>
+          <p v-if="!regSummary.kitReady" class="text-sm font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-3">⚠️ Kit columns are not live yet — run <b>Apply database updates</b> in the Console to see card/tie/belt/cap/bag counts here. Fee counts are already correct.</p>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
             <div class="rounded-xl bg-slate-50 px-3 py-2 text-center"><div class="text-xl font-extrabold">{{ regTotals.students }}</div><div class="text-[11px] text-slate-500 font-semibold">Students</div></div>
-            <div class="rounded-xl bg-rose-50 px-3 py-2 text-center"><div class="text-xl font-extrabold text-rose-600">{{ regTotals.feesDue }}</div><div class="text-[11px] text-slate-500 font-semibold">Fees baaki</div></div>
-            <div class="rounded-xl bg-rose-50 px-3 py-2 text-center"><div class="text-xl font-extrabold text-rose-600">{{ regTotals.examDue }}</div><div class="text-[11px] text-slate-500 font-semibold">Exam fee baaki</div></div>
+            <div class="rounded-xl bg-rose-50 px-3 py-2 text-center"><div class="text-xl font-extrabold text-rose-600">{{ regTotals.feesDue }}</div><div class="text-[11px] text-slate-500 font-semibold">Fees due</div></div>
+            <div class="rounded-xl bg-rose-50 px-3 py-2 text-center"><div class="text-xl font-extrabold text-rose-600">{{ regTotals.examDue }}</div><div class="text-[11px] text-slate-500 font-semibold">Exam fee due</div></div>
             <div class="rounded-xl bg-amber-50 px-3 py-2 text-center"><div class="text-xl font-extrabold text-amber-600">{{ regSummary.kitReady ? regTotals.cardPending : "—" }}</div><div class="text-[11px] text-slate-500 font-semibold">ID card pending</div></div>
           </div>
           <div v-for="c in regSummary.classes" :key="c.classLabel" class="py-2.5 border-b border-slate-50 last:border-0">
@@ -584,8 +584,8 @@ async function addMember() {
               <span class="font-bold text-[15px]">{{ c.classLabel }}</span>
               <span class="chip bg-slate-100 text-slate-600">{{ c.students }} students</span>
               <span class="ml-auto flex flex-wrap gap-1.5">
-                <span class="chip font-bold" :class="c.feesDue ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'">💳 Fees baaki: {{ c.feesDue }}</span>
-                <span class="chip font-bold" :class="c.examDue ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'">📝 Exam baaki: {{ c.examDue }}</span>
+                <span class="chip font-bold" :class="c.feesDue ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'">💳 Fees due: {{ c.feesDue }}</span>
+                <span class="chip font-bold" :class="c.examDue ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'">📝 Exam due: {{ c.examDue }}</span>
               </span>
             </div>
             <div v-if="regSummary.kitReady" class="flex flex-wrap gap-1.5 mt-1.5 text-xs font-semibold text-slate-500">
@@ -599,7 +599,7 @@ async function addMember() {
             </div>
           </div>
         </template>
-        <p v-else class="text-sm text-slate-400">Register load nahi hua.</p>
+        <p v-else class="text-sm text-slate-400">Register could not be loaded.</p>
       </div>
 
       <!-- Phase 67: danger zone — poora school delete (permanent) -->
@@ -607,20 +607,20 @@ async function addMember() {
         <div class="flex flex-wrap items-center gap-2">
           <div>
             <div class="font-extrabold text-rose-700">⚠️ Danger zone</div>
-            <div class="text-sm text-rose-600">Poora school aur uska saara data hamesha ke liye delete ho jayega — ye wapas nahi aayega.</div>
+            <div class="text-sm text-rose-600">The whole school and all its data will be deleted permanently — this cannot be undone.</div>
           </div>
           <button v-if="!delOpen" type="button" class="btn !bg-rose-600 text-white !w-auto ml-auto" @click="delOpen = true">🗑 Delete this school</button>
         </div>
         <div v-if="delOpen" class="mt-3 max-w-md">
-          <p class="text-sm text-rose-700 font-medium">Pakka delete karna hai? Pehle school ka slug type karo: <b>{{ school.slug }}</b></p>
+          <p class="text-sm text-rose-700 font-medium">Are you sure? First type the school slug: <b>{{ school.slug }}</b></p>
           <input v-model="delSlug" class="input mt-2 !py-2 text-sm bg-white" type="text" :placeholder="school.slug" />
           <input v-model="delPassword" class="input mt-2 !py-2 text-sm bg-white" type="password" placeholder="Apna owner login password" autocomplete="current-password" @input="delErr = ''" />
           <p v-if="delErr" class="text-sm font-bold text-rose-700 bg-rose-100 border border-rose-300 rounded-xl px-3 py-2 mt-2">{{ delErr }}</p>
           <div class="flex gap-2 mt-3">
-            <button type="button" class="rounded-xl bg-rose-600 text-white font-bold px-4 py-2 text-sm disabled:opacity-40" :disabled="delSlug !== school.slug || !delPassword || delBusy" @click="deleteSchool">{{ delBusy ? "Delete ho raha hai…" : "Hamesha ke liye DELETE" }}</button>
+            <button type="button" class="rounded-xl bg-rose-600 text-white font-bold px-4 py-2 text-sm disabled:opacity-40" :disabled="delSlug !== school.slug || !delPassword || delBusy" @click="deleteSchool">{{ delBusy ? "Deleting…" : "DELETE permanently" }}</button>
             <button type="button" class="btn btn-ghost !w-auto !py-2 text-sm" @click="delOpen = false; delSlug = ''; delPassword = ''">Cancel</button>
           </div>
-          <p class="text-xs text-rose-400 mt-2">Dono cheezein sahi hongi tabhi delete hoga — galat password par server khud delete rok dega.</p>
+          <p class="text-xs text-rose-400 mt-2">Both must be correct — a wrong password blocks the delete on the server.</p>
         </div>
       </div>
 
@@ -646,13 +646,13 @@ async function addMember() {
                 <span v-if="g.phone"> · 📱 {{ g.phone }}</span>
                 <span v-if="g.isPrimary" class="chip bg-sky-100 text-sky-700 ml-1">OTP login number</span>
               </div>
-              <p v-if="!record.guardians.length" class="text-sm text-rose-600">Guardian record nahi hai — parent login nahi chalega.</p>
+              <p v-if="!record.guardians.length" class="text-sm text-rose-600">No guardian record — parent login will not work.</p>
             </div>
             <div class="mt-3">
               <div class="font-bold text-sm text-slate-500 uppercase tracking-wide">Gate card</div>
               <p class="text-[15px] py-0.5">
-                <span v-if="record.card.linked">🪪 Card link hai ••••{{ record.card.last4 }}<span v-if="record.card.lastUsedAt" class="text-slate-500"> · aakhri tap {{ fmtDay(record.card.lastUsedAt) }}</span></span>
-                <span v-else class="text-amber-600 font-semibold">🪪 Card link nahi hai</span>
+                <span v-if="record.card.linked">🪪 Card linked ••••{{ record.card.last4 }}<span v-if="record.card.lastUsedAt" class="text-slate-500"> · last tap {{ fmtDay(record.card.lastUsedAt) }}</span></span>
+                <span v-else class="text-amber-600 font-semibold">🪪 No card linked</span>
               </p>
             </div>
             <div class="mt-3">
@@ -680,7 +680,7 @@ async function addMember() {
                   Aakhri payment: {{ inr(record.fees.lastPayment.amountPaise) }} · {{ fmtDay(record.fees.lastPayment.at) }} · {{ record.fees.lastPayment.method }} · receipt {{ record.fees.lastPayment.receiptNo }}
                 </span>
               </p>
-              <p v-else class="text-sm text-slate-400">Fees record nahi hai.</p>
+              <p v-else class="text-sm text-slate-400">No fees record.</p>
             </div>
           </template>
         </div>
@@ -690,12 +690,12 @@ async function addMember() {
       <div v-if="removeTarget" class="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-3" @click.self="removeTarget = null">
         <div class="bg-white rounded-2xl w-full max-w-md p-4">
           <h2 class="font-extrabold">Remove {{ removeTarget.fullName }}?</h2>
-          <p class="text-sm text-slate-500 mt-1">{{ ROLE_LABEL[removeTarget.role] || removeTarget.role }} · Login ID: {{ removeTarget.email || "—" }}<br />Remove karte hi uski is school ki login band ho jayegi. Record activity log me rehta hai.</p>
+          <p class="text-sm text-slate-500 mt-1">{{ ROLE_LABEL[removeTarget.role] || removeTarget.role }} · Login ID: {{ removeTarget.email || "—" }}<br />Their login for this school stops immediately. The record stays in the activity log.</p>
           <label class="label mt-3">Reason</label>
           <select v-model="removeReason" class="input">
             <option v-for="r in REASONS" :key="r.v" :value="r.v">{{ r.label }}</option>
           </select>
-          <label class="label mt-2">Note <span v-if="removeReason === 'OTHER'">(zaroori)</span></label>
+          <label class="label mt-2">Note <span v-if="removeReason === 'OTHER'">(required)</span></label>
           <input v-model="removeNote" class="input" type="text" placeholder="Koi note…" />
           <p v-if="removeError" class="text-sm text-rose-600 font-semibold mt-2">{{ removeError }}</p>
           <div class="flex gap-2 mt-4">

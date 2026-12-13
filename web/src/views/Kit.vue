@@ -61,7 +61,7 @@ async function load() {
     students.value = r.json.students || [];
     kitReady.value = !!r.json.kitReady;
     classes.value = c.ok ? (c.json.classes || []) : [];
-  } catch (e) { error.value = "Kit ki list load nahi hui — dobara try karo."; }
+  } catch (e) { error.value = "Kit list could not be loaded — please try again."; }
   loading.value = false;
 }
 async function toggleKit(s, field) {
@@ -91,9 +91,9 @@ async function bulk(value) {
       for (const s of students.value) {
         if (s.classroomId === activeClass.value.id && s.kit) s.kit[activeItem.value.key] = value;
       }
-      msg.value = `✓ Ho gaya — ${r.json.updated} baccho par ${label} ${value ? "lag gaya" : "hat gaya"}.`;
+      msg.value = `✓ Done — ${label} ${value ? "marked" : "unmarked"} for ${r.json.updated} student(s).`;
     } else {
-      msg.value = "Bulk update nahi hua — dobara try karo.";
+      msg.value = "Bulk update failed — please try again.";
     }
   } finally { bulkBusy.value = false; }
 }
@@ -107,7 +107,7 @@ onMounted(load);
   <section>
     <div class="flex items-end justify-between gap-2 flex-wrap">
       <h1 class="text-xl font-extrabold">🎒 School Kit</h1>
-      <span class="text-xs text-slate-500">Kis bacche ko kya mila, kisko kya baaki hai — poori mapping ek jagah.</span>
+      <span class="text-xs text-slate-500">Who received what, and what is still pending — the full picture in one place.</span>
     </div>
 
     <div v-if="error" class="card bg-rose-50 text-rose-600 text-sm font-semibold mt-3">{{ error }}</div>
@@ -124,17 +124,17 @@ onMounted(load);
 
     <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
       <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold">{{ inClass.length }}</div><div class="text-xs text-slate-500 font-semibold">Students</div></div>
-      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-emerald-600">{{ fullKitCount }}</div><div class="text-xs text-slate-500 font-semibold">Poora kit mila</div></div>
-      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-amber-600">{{ inClass.length - fullKitCount }}</div><div class="text-xs text-slate-500 font-semibold">Kuch na kuch baaki</div></div>
+      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-emerald-600">{{ fullKitCount }}</div><div class="text-xs text-slate-500 font-semibold">Full kit received</div></div>
+      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-amber-600">{{ inClass.length - fullKitCount }}</div><div class="text-xs text-slate-500 font-semibold">Something pending</div></div>
     </div>
 
     <div class="mt-4">
-      <div class="text-xs font-bold text-slate-500 mb-1.5">ITEM-WISE HAALAT — kisi item par tap karo, sirf wahi bacche dikhenge jinhe wo <u>nahi</u> mila:</div>
+      <div class="text-xs font-bold text-slate-500 mb-1.5">ITEM-WISE STATUS — tap an item to see only the students who have <u>not</u> received it:</div>
       <div class="flex flex-wrap gap-1.5">
         <button v-for="k in itemStats" :key="k.key" type="button"
           class="chip !px-3 !py-2 font-bold"
           :class="pendingItem === k.key ? 'bg-amber-500 text-white' : k.pending === 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'"
-          @click="pickItem(k.key)">{{ k.emoji }} {{ k.label }} · {{ k.got }}/{{ k.total }} mile<span v-if="k.pending"> · {{ k.pending }} baaki</span><span v-else> ✓</span></button>
+          @click="pickItem(k.key)">{{ k.emoji }} {{ k.label }} · {{ k.got }}/{{ k.total }} received<span v-if="k.pending"> · {{ k.pending }} pending</span><span v-else> ✓</span></button>
       </div>
     </div>
 
@@ -148,7 +148,7 @@ onMounted(load);
     <div class="card mt-3 !p-0 overflow-hidden">
       <div v-if="loading" class="p-4 text-slate-500 text-sm animate-pulse">Loading kit…</div>
       <div v-else-if="!filtered.length" class="p-4 text-slate-500 text-sm">
-        {{ activeItem ? `Is list me sab ko ${activeItem.label} mil chuka hai 🎉` : "Is class me koi student nahi mila." }}
+        {{ activeItem ? `Everyone in this list has received ${activeItem.label} 🎉` : "No students in this class." }}
       </div>
       <div v-for="s in filtered" :key="s.id" class="px-4 py-3 border-b border-slate-100 last:border-0">
         <div class="flex items-center gap-2 flex-wrap">

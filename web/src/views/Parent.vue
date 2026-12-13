@@ -422,7 +422,7 @@ watch(() => route.query.open, (v) => { if (v) scrollToSection(String(v)); });
           <div v-if="registerByChild[child.id].kit" class="flex flex-wrap gap-1.5">
             <span v-for="k in KIT_LIST" :key="k.key" class="chip font-bold" :class="registerByChild[child.id].kit[k.key] ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'">{{ k.emoji }} {{ k.label }} {{ registerByChild[child.id].kit[k.key] ? '✓' : '✗' }}</span>
           </div>
-          <div v-else class="text-xs text-slate-400">Kit ki jaankari jald aayegi.</div>
+          <div v-else class="text-xs text-slate-400">Kit information coming soon.</div>
         </template>
         <div v-else class="text-sm text-slate-400">—</div>
       </div>

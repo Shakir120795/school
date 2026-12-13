@@ -62,7 +62,7 @@ async function load() {
     students.value = r.json.students || [];
     kitReady.value = !!r.json.kitReady;
     classes.value = c.ok ? (c.json.classes || []) : [];
-  } catch (e) { error.value = "Register load nahi hua — dobara try karo."; }
+  } catch (e) { error.value = "Register could not be loaded — please try again."; }
   loading.value = false;
 }
 async function toggleKit(s, field) {
@@ -84,7 +84,7 @@ onMounted(load);
   <section>
     <div class="flex items-end justify-between gap-2 flex-wrap">
       <h1 class="text-xl font-extrabold">📋 Register</h1>
-      <span class="text-xs text-slate-500">Kit ke tick yahi se lagao — fees sirf dikhti hai, paisa Fees page se bharta hai.</span>
+      <span class="text-xs text-slate-500">Tick kit items here — fees are shown only; payments are taken on the Fees page.</span>
     </div>
 
     <div v-if="error" class="card bg-rose-50 text-rose-600 text-sm font-semibold mt-3">{{ error }}</div>
@@ -100,14 +100,14 @@ onMounted(load);
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
       <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold">{{ counts.total }}</div><div class="text-xs text-slate-500 font-semibold">Students</div></div>
-      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-rose-600">{{ counts.feesDue }}</div><div class="text-xs text-slate-500 font-semibold">Fees baaki</div></div>
-      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-rose-600">{{ counts.examDue }}</div><div class="text-xs text-slate-500 font-semibold">Exam fee baaki</div></div>
+      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-rose-600">{{ counts.feesDue }}</div><div class="text-xs text-slate-500 font-semibold">Fees due</div></div>
+      <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-rose-600">{{ counts.examDue }}</div><div class="text-xs text-slate-500 font-semibold">Exam fee due</div></div>
       <div class="card !mb-0 text-center"><div class="text-2xl font-extrabold text-amber-600">{{ counts.cardPending === null ? "—" : counts.cardPending }}</div><div class="text-xs text-slate-500 font-semibold">ID card pending</div></div>
     </div>
 
     <div class="card mt-3 !p-0 overflow-hidden">
       <div v-if="loading" class="p-4 text-slate-500 text-sm animate-pulse">Loading register…</div>
-      <div v-else-if="!filtered.length" class="p-4 text-slate-500 text-sm">Is class me koi student nahi mila.</div>
+      <div v-else-if="!filtered.length" class="p-4 text-slate-500 text-sm">No students in this class.</div>
       <div v-for="s in filtered" :key="s.id" class="px-4 py-3 border-b border-slate-100 last:border-0">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="font-bold">{{ s.fullName }}</span>
