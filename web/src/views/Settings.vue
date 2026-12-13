@@ -282,12 +282,6 @@ async function onLogoFile(e) {
         </div>
       </div>
       <p v-if="syncMsg" class="text-sm mt-2 text-slate-600">{{ syncMsg }}</p>
-      <div class="mt-3 text-sm bg-slate-50 border border-slate-200 rounded-xl p-3">
-        <div class="font-semibold mb-1">🪪 RFID / fingerprint machine (gate) — ADMS devices like eSSL K30 Pro</div>
-        <p class="text-slate-600">1) Add the device above. 2) Save the machine's <b>serial number (SN)</b> — printed on its sticker and shown in its menu — in the box under the device. 3) On the machine, turn on <b>ADMS / Cloud Server</b>, set the server address to <code class="font-mono">school.thedigitalwork.in</code> and connect the LAN cable — the machine connects by itself and "Last seen" appears here. Student card numbers <b>sync to the machine automatically</b> when linked; press "Sync cards to machine" to send them right away. For staff, set a fingerprint PIN in People and enrol the finger on the machine under the same PIN. First tap = entry, second tap = exit; parents are notified in the app.</p>
-        <div class="font-semibold mb-1 mt-3">📶 WiFi card reader (older option)</div>
-        <p class="text-slate-600">For a WiFi reader, send each tap as an HTTP POST to <code class="font-mono break-all">https://school.thedigitalwork.in/attendance/nfc-scan</code> with headers <code class="font-mono">X-School-Id</code> (the School ID above) and <code class="font-mono">X-Device-Key</code> (shown when the device was created), body <code class="font-mono">{"uid":"CARD-NUMBER"}</code>.</p>
-      </div>
     </div>
 
     <div class="card mt-4">
