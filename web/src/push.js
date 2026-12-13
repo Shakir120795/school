@@ -104,7 +104,9 @@ export async function enableWebPush() {
   if (!cfg.configured || !cfg.publicKey) return { ok: false, reason: "not-configured" };
   const permission = await withTimeout(Notification.requestPermission(), 30000, "permission-timeout");
   if (permission !== "granted") return { ok: false, reason: permission };
-  const reg = await withTimeout(navigator.serviceWorker.ready, 10000, "sw-timeout");
+  let reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) reg = await navigator.serviceWorker.register("/sw.js");
+  reg = await withTimeout(navigator.serviceWorker.ready, 10000, "sw-timeout");
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
     sub = await withTimeout(reg.pushManager.subscribe({

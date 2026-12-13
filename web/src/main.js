@@ -12,7 +12,7 @@ createApp(App).use(router).mount("#app");
 
 // PWA: register the app-shell service worker (production web only).
 if ("serviceWorker" in navigator && import.meta.env.PROD && !window.Capacitor) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
+  // Phase 119: load event ka intezaar mat karo — PWA me wo pehle hi
+  // nikal chuka hota tha, SW register hi nahi hota tha.
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
