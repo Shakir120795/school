@@ -736,8 +736,15 @@ router.get(
         },
       },
     });
+    // Phase 115: RFID card linked hai ya nahi, card par hi dikhe.
+    const cardRows = await prisma.cardCredential.findMany({
+      where: { schoolId: req.params.schoolId, kind: "NFC", status: "ACTIVE", studentId: { not: null } },
+      select: { studentId: true, uidLast4: true },
+    });
+    const cardByStudent = Object.fromEntries(cardRows.map((c) => [c.studentId, c.uidLast4]));
     const students = rows.map(({ guardianLinks, ...s }) => ({
       ...s,
+      cardLast4: cardByStudent[s.id] || null,
       guardian: guardianLinks?.[0]
         ? {
             name: guardianLinks[0].guardian.fullName,

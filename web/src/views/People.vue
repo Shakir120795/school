@@ -447,6 +447,7 @@ function className(id) {
 const stuQuery = ref("");
 const stuClass = ref("");
 const stuStatus = ref(""); // "" all | ACTIVE | INACTIVE
+const stuMissing = ref(""); // Phase 115: missing-data filter
 const guardianTextByStudent = computed(() => {
   const map = {};
   for (const g of guardians.value) {
@@ -462,11 +463,19 @@ const filteredStudents = computed(() => {
     if (q && !`${s.fullName} ${s.admissionNo} ${s.rollNo || ""} ${guardianTextByStudent.value[s.id] || ""}`.toLowerCase().includes(q)) return false;
     if (stuClass.value && s.classroomId !== stuClass.value) return false;
     if (!matchStatus(s.status, stuStatus.value)) return false;
+    if (stuMissing.value === "card" && s.cardLast4) return false;
+    if (stuMissing.value === "cardLinked" && !s.cardLast4) return false;
+    if (stuMissing.value === "dob" && s.dateOfBirth) return false;
+    if (stuMissing.value === "mother" && s.motherName) return false;
+    if (stuMissing.value === "father" && (s.fatherName || s.guardian?.name)) return false;
+    if (stuMissing.value === "address" && s.address) return false;
+    if (stuMissing.value === "mobile" && s.guardian?.phone) return false;
+    if (stuMissing.value === "photo" && s.photoUrl) return false;
     return true;
   });
 });
 const stuPager = usePager(filteredStudents, 25);
-watch([stuQuery, stuClass, stuStatus], () => stuPager.reset());
+watch([stuQuery, stuClass, stuStatus, stuMissing], () => stuPager.reset());
 
 // Teachers tab: search by name (a school has ~15–20 teachers, so a
 // filter is enough there — no pager needed).
@@ -649,6 +658,18 @@ function printTeacherCards(list) {
           <option value="INACTIVE">Inactive</option>
           <option value="LEFT">Left (TC issued)</option>
         </select>
+        <select v-model="stuMissing" class="input !w-auto">
+          <option value="">Missing data: all</option>
+          <option value="card">🪪 RFID card not linked</option>
+          <option value="cardLinked">🪪 RFID card linked</option>
+          <option value="mobile">📱 Mobile missing</option>
+          <option value="dob">🎂 Date of birth missing</option>
+          <option value="mother">Mother name missing</option>
+          <option value="father">Father name missing</option>
+          <option value="address">Address missing</option>
+          <option value="photo">Photo missing</option>
+        </select>
+        <span v-if="stuMissing" class="text-sm font-semibold text-slate-600">{{ filteredStudents.length }} student(s)</span>
       </div>
       <div v-if="loading" class="card text-slate-500 animate-pulse mb-4">Loading students…</div>
       <div v-else-if="filteredStudents.length" class="grid sm:grid-cols-2 gap-3">

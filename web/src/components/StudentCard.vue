@@ -84,6 +84,11 @@ const dobText = (d) => (d ? String(d).slice(0, 10) : "—");
         <dt class="text-[11px] font-semibold text-slate-400">GUARDIAN</dt>
         <dd class="font-medium">{{ student.guardian?.name || "—" }}</dd>
       </div>
+      <div>
+        <dt class="text-[11px] font-semibold text-slate-400">RFID CARD</dt>
+        <dd v-if="student.cardLast4" class="font-medium text-emerald-700">🪪 Linked ••••{{ student.cardLast4 }}</dd>
+        <dd v-else class="font-medium text-slate-400">Not linked</dd>
+      </div>
       <div class="col-span-2">
         <dt class="text-[11px] font-semibold text-slate-400">ADDRESS</dt>
         <dd class="font-medium">{{ student.address || "—" }}</dd>
