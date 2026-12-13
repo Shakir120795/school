@@ -9,6 +9,7 @@ import Pager from "../components/Pager.vue";
 const sid = session.schoolId;
 const loading = ref(true);
 const memberships = ref([]);
+const parentCount = ref(0);
 const msg = ref("");
 const form = ref({ fullName: "", email: "", password: "", role: "TEACHER", phone: "", guardianPhone: "" });
 const origin = window.location.origin;
@@ -20,6 +21,11 @@ const ROLES = ["SCHOOL_ADMIN", "TEACHER", "STAFF", "PARENT"];
 const counts = computed(() => {
   const c = {};
   for (const r of ROLES) c[r] = memberships.value.filter((m) => m.role === r).length;
+  // Phase 96: parent ki login ID nahi banti — asal ginti baccho ke
+  // guardian mobile se aati hai (server parentCount bhejta hai).
+  c.PARENT = parentCount.value;
+  // Admin hi school ka coordinator hai — staff me wahi gina jata hai.
+  c.STAFF = c.STAFF + c.SCHOOL_ADMIN;
   return c;
 });
 // Scale-ready member list: one tab per group (Admins / Teachers /
@@ -56,7 +62,10 @@ async function load() {
   loading.value = true;
   try {
     const r = await api(`/schools/${sid}/users`);
-    if (r.status === 200) memberships.value = r.json.memberships.filter((m) => m.status !== "INACTIVE");
+    if (r.status === 200) {
+      memberships.value = r.json.memberships.filter((m) => m.status !== "INACTIVE");
+      parentCount.value = r.json.parentCount || 0;
+    }
     const tt = await api(`/schools/${sid}/teachers`);
     if (tt.status === 200) {
       teacherByMembership.value = Object.fromEntries((tt.json.teachers || []).map((tp) => [tp.membershipId, tp]));
@@ -226,7 +235,7 @@ onMounted(loadActivity);
 
 <template>
   <h1 class="text-2xl font-extrabold mb-1">Team & Access</h1>
-  <p class="text-sm text-slate-500 mb-4">Who can log in to this school, with what role. Create new login IDs and suspend access here.</p>
+  <p class="text-sm text-slate-500 mb-4">School ki asal team — admin (coordinator), teachers, staff helpers aur parents. Login sirf admin ka ID/password se hai; teacher aur parent mobile OTP se aate hain.</p>
 
   <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
     <div v-for="r in ROLES" :key="r" class="card text-center !py-3">
@@ -246,28 +255,13 @@ onMounted(loadActivity);
   </div>
 
   <div class="grid lg:grid-cols-3 gap-4 items-start">
-    <form class="card space-y-3" @submit.prevent="createLogin">
-      <h2 class="font-bold">Add teacher / staff</h2>
-      <div><label class="label">Role</label>
-        <select v-model="form.role" class="input">
-          <option value="TEACHER">Teacher (mobile OTP login)</option>
-          <option value="STAFF">Staff (email + password)</option>
-          <option value="SCHOOL_ADMIN">School Admin (email + password)</option>
-        </select>
-      </div>
-      <div><label class="label">Full name</label><input v-model="form.fullName" class="input" required /></div>
-      <template v-if="form.role === 'TEACHER'">
-        <div><label class="label">📱 Mobile number (OTP login)</label><input v-model="form.phone" type="tel" inputmode="numeric" maxlength="13" class="input" required placeholder="10-digit mobile" /></div>
-        <p class="text-[11px] text-slate-400">Teacher ki ID/password nahi banti — isi mobile par OTP jayega. Class assignment Students &amp; Staff tab se hoga.</p>
-      </template>
-      <template v-else>
-        <div><label class="label">Email (login ID)</label><input v-model="form.email" type="email" class="input" required /></div>
-        <div><label class="label">Password</label><input v-model="form.password" type="password" class="input" required minlength="8" /></div>
-        <div><label class="label">Phone (optional)</label><input v-model="form.phone" class="input" /></div>
-      </template>
-      <button class="btn btn-primary w-full">Add</button>
-      <p class="text-[11px] text-slate-400">Parents ki ID yahan nahi banti — bacche ki profile me parent ka mobile daalo, wahi number OTP login hai.</p>
-    </form>
+    <div class="card space-y-2">
+      <h2 class="font-bold">Login kis-kis ka banta hai?</h2>
+      <p class="text-sm text-slate-600">👨‍👩‍👧 <b>Parent</b> — koi ID nahi banti. Bacche ke record me jo mobile hai, usi par OTP login hai. Upar wali ginti asal parents ki hai.</p>
+      <p class="text-sm text-slate-600">🧑‍🏫 <b>Teacher</b> — ID/password nahi banta. <b>Students &amp; Staff → Teachers</b> tab me naam + mobile + detail add karo, login OTP se hoga.</p>
+      <p class="text-sm text-slate-600">🧹 <b>Staff helper</b> — koi login/access nahi. Wahi tab me helper add karo, attendance gate machine par fingerprint PIN se lagegi.</p>
+      <p class="text-sm text-slate-600">🏫 <b>School Admin</b> — school ka coordinator, owner ke saath kaam karta hai. Sirf isi ki ID/password wali login hai.</p>
+    </div>
 
     <div class="card lg:col-span-2">
       <h2 class="font-bold mb-3">All members<span v-if="!loading"> ({{ memberships.length }})</span></h2>

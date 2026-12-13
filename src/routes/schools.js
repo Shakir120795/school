@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { requireAuth, requireSchool, ADMIN_ROLES } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, randomToken, hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
-import { deviceSerialReady, cardUidValueReady, cardPurposeReady } from "../utils/deviceCompat.js";
+import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady } from "../utils/deviceCompat.js";
 import { queueUserUpsert, queueUserDelete, queueFullSync } from "../services/deviceSync.js";
 
 // Phase 78 helpers: the card number itself (uidValue) is kept next to the
@@ -126,6 +126,7 @@ router.get(
       }
     }
     return res.json({
+      parentCount,
       memberships: memberships.map((m) => ({ ...m, childrenCount: counts[m.schoolId] || 0 })),
     });
   })
@@ -325,9 +326,16 @@ router.get(
     // Parents: attach their linked children (name + class label) so
     // Team page rows show WHO is in which class, not just a count —
     // same batched lookup as the platform console member list.
+    // Phase 96: parent count asal guardians se — parent ki koi
+    // login ID nahi banti, bacche ke record wala mobile hi OTP
+    // login hai. Purana PARENT-membership count hamesha 0 dikhata tha.
+    const parentCount = await prisma.guardian.count({
+      where: { schoolId: req.params.schoolId, phone: { not: null } },
+    });
     const parentUserIds = memberships.filter((m) => m.role === "PARENT").map((m) => m.userId);
     const childrenByUser = await childrenByParentUser(req.params.schoolId, parentUserIds);
     return res.json({
+      parentCount,
       memberships: memberships.map((m) =>
         m.role === "PARENT"
           ? { ...m, childrenCount: (childrenByUser[m.userId] || []).length, children: childrenByUser[m.userId] || [] }
@@ -1190,6 +1198,62 @@ router.post(
   })
 );
 
+// Phase 96: teacher/staff detail (address, father/husband name)
+// raw columns me; columns live na hon to saaf error, data nahi girta.
+router.patch(
+  "/:schoolId/teachers/:teacherProfileId/detail",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const teacher = await prisma.teacherProfile.findFirst({
+      where: { id: req.params.teacherProfileId, schoolId: req.params.schoolId },
+    });
+    if (!teacher) return res.status(404).json({ error: "TEACHER_NOT_FOUND" });
+    if (!(await teacherDetailReady())) return res.status(503).json({ error: "DB_UPDATE_NEEDED" });
+    const address = typeof req.body?.address === "string" ? req.body.address.trim() || null : null;
+    const guardianName = typeof req.body?.guardianName === "string" ? req.body.guardianName.trim() || null : null;
+    await prisma.$executeRaw`
+      UPDATE "TeacherProfile" SET "address" = ${address}, "guardianName" = ${guardianName}
+      WHERE "id" = ${teacher.id}`;
+    return res.json({ ok: true, address, guardianName });
+  })
+);
+
+// Phase 96: staff helper — koi login/access nahi, sirf naam +
+// detail + machine PIN. Machine se PIN number aata hai, app usi
+// se match karke attendance lagati hai (teacher wala hi raasta).
+router.post(
+  "/:schoolId/staff-helpers",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const fullName = String(req.body?.fullName || "").trim();
+    if (!fullName) return res.status(400).json({ error: "MISSING_FIELDS", missing: ["fullName"] });
+    const schoolId = req.params.schoolId;
+    const user = await prisma.user.create({
+      data: {
+        email: `helper.${randomToken(8).toLowerCase()}@otp.smartschool.app`,
+        fullName,
+        passwordHash: await hashPassword(randomToken(24)),
+      },
+    });
+    const membership = await prisma.schoolMembership.create({
+      data: { schoolId, userId: user.id, role: "STAFF" },
+    });
+    const teacher = await prisma.teacherProfile.create({
+      data: { schoolId, membershipId: membership.id, displayName: fullName, isVisibleToParents: false },
+    });
+    if (await teacherDetailReady()) {
+      const address = typeof req.body?.address === "string" ? req.body.address.trim() || null : null;
+      const guardianName = typeof req.body?.guardianName === "string" ? req.body.guardianName.trim() || null : null;
+      await prisma.$executeRaw`
+        UPDATE "TeacherProfile" SET "address" = ${address}, "guardianName" = ${guardianName}
+        WHERE "id" = ${teacher.id}`;
+    }
+    return res.status(201).json({ teacher: { id: teacher.id, displayName: fullName, role: "STAFF" } });
+  })
+);
+
 router.get(
   "/:schoolId/teachers",
   requireAuth,
@@ -1205,7 +1269,7 @@ router.get(
         inchargeAssignments: { where: { effectiveTo: null }, include: { classroom: true } },
         // Phase 86: teacher ka mobile OTP-login ki chabi hai —
         // staff ko card par dikhe/edit ho. Parent ko kabhi nahi.
-        membership: { select: { user: { select: { phone: true } } } },
+        membership: { select: { role: true, user: { select: { phone: true } } } },
       },
       orderBy: { displayName: "asc" },
     });
@@ -1233,9 +1297,20 @@ router.get(
         credByTeacher.set(r.tid, cur);
       }
     }
+    // Phase 96: address + father/husband name (raw columns, sirf staff ko)
+    const detailByTeacher = new Map();
+    if (!isParent && (await teacherDetailReady())) {
+      const rows = await prisma.$queryRaw`
+        SELECT "id" AS tid, "address" AS addr, "guardianName" AS gname
+        FROM "TeacherProfile" WHERE "schoolId" = ${req.params.schoolId}`;
+      for (const r of rows) detailByTeacher.set(r.tid, r);
+    }
     return res.json({
       teachers: teachers.map(({ membership, ...t }) => ({
         ...t,
+        role: membership?.role || "TEACHER",
+        address: detailByTeacher.get(t.id)?.addr || null,
+        guardianName: detailByTeacher.get(t.id)?.gname || null,
         phone: isParent ? null : membership?.user?.phone || null,
         pinLast4: credByTeacher.get(t.id)?.pinLast4 || null,
         cardLast4: credByTeacher.get(t.id)?.cardLast4 || null,

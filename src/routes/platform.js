@@ -194,6 +194,8 @@ const DB_UPDATE_STATEMENTS = [
   ["UserTotp: 2FA table (Phase 82)", `CREATE TABLE IF NOT EXISTS "UserTotp" ("id" TEXT NOT NULL, "userId" TEXT NOT NULL, "secret" TEXT NOT NULL, "enabledAt" TIMESTAMP(3), "backupCodeHashes" TEXT NOT NULL DEFAULT '[]', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "UserTotp_pkey" PRIMARY KEY ("id"), CONSTRAINT "UserTotp_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE)`],
   ["UserTotp: one row per user (Phase 82)", `CREATE UNIQUE INDEX IF NOT EXISTS "UserTotp_userId_key" ON "UserTotp"("userId")`],
   ["CardCredential: purpose column PIN/CARD (Phase 87)", `ALTER TABLE "CardCredential" ADD COLUMN IF NOT EXISTS "purpose" TEXT`],
+  ["TeacherProfile: address column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "address" TEXT`],
+  ["TeacherProfile: guardianName column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "guardianName" TEXT`],
 ];
 
 router.post("/platform/apply-db-updates", asyncRoute(async (req, res) => {

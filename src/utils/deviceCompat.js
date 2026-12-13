@@ -66,3 +66,13 @@ export async function cardPurposeReady() {
 export function resetDeviceProbes() {
   for (const k of Object.keys(cache)) cache[k] = null;
 }
+
+// Phase 96: teacher/staff detail columns (address, father/husband
+// name) raw hain, apply-db-updates se aate hain.
+export async function teacherDetailReady() {
+  if (cache.teacherDetail == null) {
+    cache.teacherDetail = (await hasColumn("TeacherProfile", "address")) &&
+      (await hasColumn("TeacherProfile", "guardianName"));
+  }
+  return cache.teacherDetail;
+}

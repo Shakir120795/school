@@ -160,7 +160,8 @@ async function saveEdit() {
     editSaving.value = false;
   }
 }
-const newTeacher = ref({ phone: "", fullName: "", displayName: "" });
+const newTeacher = ref({ phone: "", fullName: "", displayName: "", address: "", guardianName: "" });
+const newHelper = ref({ fullName: "", address: "", guardianName: "" });
 const assign = ref({ teacherId: "", classroomId: "", subjectId: "", academicYearId: "" });
 const incharge = ref({ teacherId: "", classroomId: "", academicYearId: "", effectiveFrom: "" });
 
@@ -297,9 +298,33 @@ async function addTeacher() {
     method: "POST",
     body: { membershipId: u.json.membership.id, displayName: newTeacher.value.displayName || newTeacher.value.fullName },
   });
+  if (p.status === 201 && (newTeacher.value.address || newTeacher.value.guardianName)) {
+    await api(`/schools/${sid}/teachers/${p.json.teacher.id}/detail`, {
+      method: "PATCH",
+      body: { address: newTeacher.value.address, guardianName: newTeacher.value.guardianName },
+    });
+  }
   note(p, "Teacher added — login mobile OTP se hoga.");
-  newTeacher.value = { phone: "", fullName: "", displayName: "" };
+  newTeacher.value = { phone: "", fullName: "", displayName: "", address: "", guardianName: "" };
   load();
+}
+// Phase 96: staff helper — login/access nahi, sirf naam + detail.
+// Attendance machine PIN se lagegi (neeche fingerprint wala hissa).
+async function addHelper() {
+  const r = await api(`/schools/${sid}/staff-helpers`, { method: "POST", body: { ...newHelper.value } });
+  note(r, "Staff helper added — ab neeche uska fingerprint PIN set karo.");
+  if (r.status === 201) { newHelper.value = { fullName: "", address: "", guardianName: "" }; load(); }
+}
+const detailEditFor = ref(null);
+const detailDraft = ref({ address: "", guardianName: "" });
+async function saveDetail(t) {
+  const r = await api(`/schools/${sid}/teachers/${t.id}/detail`, { method: "PATCH", body: { ...detailDraft.value } });
+  if (r.status === 200) {
+    t.address = r.json.address; t.guardianName = r.json.guardianName;
+    detailEditFor.value = null; phoneMsg.value = "Detail save ho gayi.";
+  } else phoneMsg.value = r.json?.error === "DB_UPDATE_NEEDED"
+    ? "Pehle owner Console se Apply database updates chalao, phir detail save hogi."
+    : "Detail save nahi hui.";
 }
 async function doAssign() {
   note(await api(`/schools/${sid}/teacher-assignments`, { method: "POST", body: { ...assign.value, academicYearId: assign.value.academicYearId || years.value[0]?.id } }), "Assignment saved.");
@@ -406,10 +431,12 @@ watch([stuQuery, stuClass, stuStatus], () => stuPager.reset());
 // filter is enough there — no pager needed).
 const teacherQuery = ref("");
 const filteredTeachers = computed(() => {
+  const list = teachers.value.filter((t) => t.role !== "STAFF");
   const q = teacherQuery.value.trim().toLowerCase();
-  if (!q) return teachers.value;
-  return teachers.value.filter((t) => t.displayName.toLowerCase().includes(q));
+  if (!q) return list;
+  return list.filter((t) => t.displayName.toLowerCase().includes(q));
 });
+const helpers = computed(() => teachers.value.filter((t) => t.role === "STAFF"));
 
 // Phase 86: teacher ka mobile hi uski login chabi hai (OTP) —
 // card par hi dikhe aur wahi se badle, kahin aur dhundna na pade.
@@ -502,7 +529,7 @@ function printTeacherCards(list) {
 
     <div class="flex gap-2 mb-4">
       <button class="btn" :class="tab === 'students' ? 'btn-primary' : 'btn-ghost'" @click="tab = 'students'">Students & Parents<span v-if="!loading"> ({{ students.length }})</span></button>
-      <button class="btn" :class="tab === 'teachers' ? 'btn-primary' : 'btn-ghost'" @click="tab = 'teachers'">Teachers<span v-if="!loading"> ({{ teachers.length }})</span></button>
+      <button class="btn" :class="tab === 'teachers' ? 'btn-primary' : 'btn-ghost'" @click="tab = 'teachers'">Teachers & Staff<span v-if="!loading"> ({{ teachers.length }})</span></button>
     </div>
     <p v-if="tab === 'students'" class="text-sm text-slate-500 mb-4 -mt-2">Every student card shows the child together with their parents — father, mother, guardian name and mobile are on the same card. Search also matches a parent's name or mobile number.</p>
 
@@ -638,6 +665,8 @@ function printTeacherCards(list) {
         <div><label class="label">Full name</label><input v-model="newTeacher.fullName" required class="input" /></div>
         <div><label class="label">📱 Mobile number (OTP login)</label><input v-model="newTeacher.phone" type="tel" inputmode="numeric" maxlength="13" required class="input" placeholder="10-digit mobile" /></div>
         <div><label class="label">Display name (parents see)</label><input v-model="newTeacher.displayName" class="input" /></div>
+        <div><label class="label">Father / Husband name</label><input v-model="newTeacher.guardianName" class="input" /></div>
+        <div class="md:col-span-2"><label class="label">Address</label><input v-model="newTeacher.address" class="input" /></div>
         <div class="flex items-end"><button class="btn btn-primary w-full">Add teacher</button></div>
       </form>
       <p v-if="phoneMsg" class="card mb-4 !py-2 text-sm text-brand-700">{{ phoneMsg }}</p>
@@ -645,14 +674,14 @@ function printTeacherCards(list) {
       <div class="grid md:grid-cols-2 gap-4 mb-4">
         <form class="card grid gap-3" @submit.prevent="doAssign">
           <div class="font-semibold">Assign teacher → class + subject</div>
-          <select v-model="assign.teacherId" required class="input"><option value="">Teacher…</option><option v-for="t in teachers" :key="t.id" :value="t.id">{{ t.displayName }}</option></select>
+          <select v-model="assign.teacherId" required class="input"><option value="">Teacher…</option><option v-for="t in teachers.filter(x => x.role !== 'STAFF')" :key="t.id" :value="t.id">{{ t.displayName }}</option></select>
           <select v-model="assign.classroomId" required class="input"><option value="">Class…</option><option v-for="c in classrooms" :key="c.id" :value="c.id">{{ c.name }}-{{ c.section }}</option></select>
           <select v-model="assign.subjectId" required class="input"><option value="">Subject…</option><option v-for="s in subjects" :key="s.id" :value="s.id">{{ s.name }}</option></select>
           <button class="btn btn-primary">Save assignment</button>
         </form>
         <form class="card grid gap-3" @submit.prevent="doIncharge">
           <div class="font-semibold">Class incharge</div>
-          <select v-model="incharge.teacherId" required class="input"><option value="">Teacher…</option><option v-for="t in teachers" :key="t.id" :value="t.id">{{ t.displayName }}</option></select>
+          <select v-model="incharge.teacherId" required class="input"><option value="">Teacher…</option><option v-for="t in teachers.filter(x => x.role !== 'STAFF')" :key="t.id" :value="t.id">{{ t.displayName }}</option></select>
           <select v-model="incharge.classroomId" required class="input"><option value="">Class…</option><option v-for="c in classrooms" :key="c.id" :value="c.id">{{ c.name }}-{{ c.section }}</option></select>
           <input v-model="incharge.effectiveFrom" type="date" class="input" />
           <button class="btn btn-primary">Save incharge</button>
@@ -687,6 +716,18 @@ function printTeacherCards(list) {
             <button type="button" class="btn btn-primary !py-1.5" @click="saveTeacherPhone(t)">Save mobile</button>
             <button type="button" class="btn btn-ghost !py-1.5" @click="phoneEditFor = null">Cancel</button>
           </div>
+          <div v-if="t.guardianName || t.address" class="text-sm text-slate-500 mt-1">
+            <span v-if="t.guardianName">Father/Husband: <b class="text-slate-700">{{ t.guardianName }}</b></span>
+            <span v-if="t.address" class="block">🏠 {{ t.address }}</span>
+          </div>
+          <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
+            <input v-model="detailDraft.guardianName" class="input" placeholder="Father / Husband name" />
+            <input v-model="detailDraft.address" class="input" placeholder="Address" />
+            <div class="flex gap-2">
+              <button type="button" class="btn btn-primary !py-1.5" @click="saveDetail(t)">Save detail</button>
+              <button type="button" class="btn btn-ghost !py-1.5" @click="detailEditFor = null">Cancel</button>
+            </div>
+          </div>
           <div class="text-sm mt-1 flex flex-wrap gap-x-3">
             <span v-if="t.pinLast4">👆 Fingerprint PIN ••••{{ t.pinLast4 }}</span>
             <span v-else class="text-slate-400">👆 Fingerprint PIN nahi set</span>
@@ -700,9 +741,46 @@ function printTeacherCards(list) {
           </div>
           <button v-if="canManage && phoneEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="phoneEditFor = t.id; phoneDraft = t.phone || ''; phoneMsg = ''">📱 {{ t.phone ? "Change mobile" : "Add mobile" }}</button>
           <button v-if="canManage && cardEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="cardEditFor = t.id; cardDraft = ''; phoneMsg = ''">🪪 {{ t.cardLast4 ? "Change card" : "Link card" }}</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="printTeacherCards([t])">🖨 ID card</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove teacher</button>
           <a v-if="teacherWa(t)" :href="teacherWa(t)" target="_blank" rel="noopener" class="btn btn-ghost mt-3 !py-1.5 !text-emerald-600 ml-2">💬 WhatsApp</a>
+        </div>
+      </div>
+
+      <!-- Phase 96: staff helpers — login nahi, sirf attendance -->
+      <form class="card grid md:grid-cols-4 gap-3 mb-4 mt-4" @submit.prevent="addHelper">
+        <div class="md:col-span-4 font-semibold">Add staff helper <span class="text-sm font-normal text-slate-500">— helper ka koi login/access nahi hota. Sirf naam aur detail; attendance gate machine par fingerprint PIN se lagegi.</span></div>
+        <div><label class="label">Full name</label><input v-model="newHelper.fullName" required class="input" /></div>
+        <div><label class="label">Father / Husband name</label><input v-model="newHelper.guardianName" class="input" /></div>
+        <div><label class="label">Address</label><input v-model="newHelper.address" class="input" /></div>
+        <div class="flex items-end"><button class="btn btn-primary w-full">Add helper</button></div>
+      </form>
+      <div v-if="helpers.length" class="grid md:grid-cols-2 gap-3 mb-4">
+        <div v-for="t in helpers" :key="t.id" class="card">
+          <div class="flex items-start gap-3">
+            <div class="font-semibold">{{ t.displayName }}</div>
+            <span class="badge ml-auto bg-slate-100 text-slate-500">Staff helper · no login</span>
+          </div>
+          <div v-if="t.guardianName || t.address" class="text-sm text-slate-500 mt-1">
+            <span v-if="t.guardianName">Father/Husband: <b class="text-slate-700">{{ t.guardianName }}</b></span>
+            <span v-if="t.address" class="block">🏠 {{ t.address }}</span>
+          </div>
+          <div class="text-sm mt-1 flex flex-wrap gap-x-3">
+            <span v-if="t.pinLast4">👆 Fingerprint PIN ••••{{ t.pinLast4 }}</span>
+            <span v-else class="text-amber-700 font-semibold">👆 PIN nahi set — neeche set karo</span>
+            <span v-if="t.cardLast4">🪪 Card ••••{{ t.cardLast4 }}</span>
+          </div>
+          <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
+            <input v-model="detailDraft.guardianName" class="input" placeholder="Father / Husband name" />
+            <input v-model="detailDraft.address" class="input" placeholder="Address" />
+            <div class="flex gap-2">
+              <button type="button" class="btn btn-primary !py-1.5" @click="saveDetail(t)">Save detail</button>
+              <button type="button" class="btn btn-ghost !py-1.5" @click="detailEditFor = null">Cancel</button>
+            </div>
+          </div>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '' }">✏️ Detail</button>
+          <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove</button>
         </div>
       </div>
 
