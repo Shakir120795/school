@@ -120,6 +120,10 @@ async function resetPassword(m) {
 }
 async function toggleStatus(m) {
   const next = m.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+  const ask = next === "SUSPENDED"
+    ? `Suspend ${m.user.fullName}? Their login will stop immediately.`
+    : `Reactivate ${m.user.fullName}? They will be able to log in again.`;
+  if (!confirm(ask)) return;
   const r = await api(`/schools/${sid}/users/${m.id}`, { method: "PATCH", body: { status: next } });
   if (r.status === 200) { m.status = next; msg.value = `${m.user.fullName} is now ${next}.`; }
   else msg.value = r.json.error || "Could not change status.";

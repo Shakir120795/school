@@ -65,6 +65,9 @@ async function createSchool() {
 }
 async function toggleStatus(s) {
   const status = s.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+  if (!confirm(status === "SUSPENDED"
+    ? `Suspend ${s.name}? Nobody from this school will be able to log in.`
+    : `Reactivate ${s.name}?`)) return;
   const r = await api(`/platform/schools/${s.id}/status`, { method: "PATCH", school: false, body: { status } });
   if (r.status === 200) { msg.value = `${s.name} is now ${status}.`; await load(); }
   else err.value = r.json?.error || "Status change failed";
@@ -170,6 +173,9 @@ async function saveEditMember(values) {
 }
 async function toggleMemberStatus(s, m) {
   const status = m.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+  if (!confirm(status === "SUSPENDED"
+    ? `Suspend ${m.fullName} at ${s.name}? Their login will stop immediately.`
+    : `Reactivate ${m.fullName} at ${s.name}?`)) return;
   const r = await api(`/platform/schools/${s.id}/members/${m.membershipId}`, { method: "PATCH", school: false, body: { status } });
   if (r.status === 200) { msg.value = `${m.fullName} is now ${status} at ${s.name}.`; await refreshMembers(s); }
   else err.value = r.json?.error || "Status change failed";
