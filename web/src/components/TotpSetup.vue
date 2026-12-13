@@ -80,7 +80,7 @@ async function disable() {
 <template>
   <div>
     <p v-if="!ready" class="text-sm text-slate-500">
-      2FA table abhi server par nahi bani hai — pehle <b>Database Update</b> chalao, phir ye card kaam karega.
+      The 2FA table is not on the server yet — run <b>Database Update</b> first, then this card will work.
     </p>
     <template v-else>
       <p class="text-sm mb-3">
@@ -93,7 +93,7 @@ async function disable() {
       <p v-if="error" class="text-sm text-red-600 mb-3">{{ error }}</p>
 
       <div v-if="backupCodes.length" class="rounded-2xl border border-amber-200 bg-amber-50 p-4 mb-3">
-        <p class="font-bold text-sm mb-1">🗝️ Backup codes — abhi likh kar safe jagah rakho</p>
+        <p class="font-bold text-sm mb-1">🗝️ Backup codes — write them down and keep them safe</p>
         <p class="text-xs text-slate-600 mb-2">If you lose your phone, one of these codes works at login. Each code works once. They will not be shown again.</p>
         <div class="grid grid-cols-2 gap-1 font-mono font-bold text-sm">
           <span v-for="c in backupCodes" :key="c">{{ c }}</span>
@@ -103,7 +103,7 @@ async function disable() {
 
       <template v-if="!enabled && !secret">
         <p class="text-sm text-slate-500 mb-3">
-          Password ke upar ek aur tala: sign-in par authenticator app (Google Authenticator) ka 6-digit code bhi lagega.
+          A second lock over your password: sign-in will also need a 6-digit code from an authenticator app (Google Authenticator).
         </p>
         <button class="btn btn-primary !w-auto px-5" :disabled="busy" @click="startSetup">Turn on 2FA</button>
       </template>
@@ -122,7 +122,7 @@ async function disable() {
       <template v-if="enabled">
         <button v-if="!showDisable" class="btn btn-ghost !w-auto px-4 text-sm" @click="showDisable = true">Turn off 2FA</button>
         <div v-else class="grid gap-2 max-w-sm">
-          <p class="text-sm text-slate-500">Band karne ke liye password + authenticator (ya backup) code dono chahiye.</p>
+          <p class="text-sm text-slate-500">To turn it off, enter your password and an authenticator (or backup) code.</p>
           <input v-model="disablePassword" type="password" class="input" placeholder="Your password" />
           <input v-model="disableCode" type="text" inputmode="numeric" class="input" placeholder="6-digit code / backup code" />
           <div class="flex gap-2">
