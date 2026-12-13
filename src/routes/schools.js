@@ -868,6 +868,70 @@ router.patch(
   })
 );
 
+// Phase 99: Transfer Certificate — baccha naam katwaye to TC
+// yahi se banta hai, number series school-wise apne aap chalti
+// hai, aur student LEFT mark ho jata hai (record rehta hai).
+async function tcTableReady() {
+  try {
+    const rows = await prisma.$queryRaw`
+      SELECT 1 AS ok FROM information_schema.tables
+      WHERE table_name = 'TransferCertificate' LIMIT 1`;
+    return rows.length > 0;
+  } catch { return false; }
+}
+router.post(
+  "/:schoolId/students/:studentId/tc",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const schoolId = req.params.schoolId;
+    const student = await prisma.student.findFirst({
+      where: { id: req.params.studentId, schoolId },
+      include: { classroom: { select: { name: true, section: true } } },
+    });
+    if (!student) return res.status(404).json({ error: "STUDENT_NOT_FOUND" });
+    if (!(await tcTableReady())) return res.status(503).json({ error: "DB_UPDATE_NEEDED" });
+    const existing = await prisma.$queryRaw`
+      SELECT "tcNo" FROM "TransferCertificate"
+      WHERE "schoolId" = ${schoolId} AND "studentId" = ${student.id} LIMIT 1`;
+    if (existing.length) return res.status(409).json({ error: "TC_ALREADY_ISSUED", tcNo: existing[0].tcNo });
+    const countRows = await prisma.$queryRaw`
+      SELECT COUNT(*)::int AS n FROM "TransferCertificate" WHERE "schoolId" = ${schoolId}`;
+    const year = new Date().getFullYear();
+    const tcNo = `TC-${year}-${String((countRows[0]?.n || 0) + 1).padStart(3, "0")}`;
+    const leavingDate = req.body?.leavingDate || new Date().toISOString().slice(0, 10);
+    const classLabel = student.classroom
+      ? `${student.classroom.name}${student.classroom.section ? "-" + student.classroom.section : ""}` : null;
+    const id = `tc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    await prisma.$executeRaw`
+      INSERT INTO "TransferCertificate"
+        ("id", "schoolId", "studentId", "tcNo", "leavingDate", "reason", "conduct", "duesClear", "classLabel")
+      VALUES (${id}, ${schoolId}, ${student.id}, ${tcNo}, ${leavingDate}::date,
+        ${req.body?.reason || null}, ${req.body?.conduct || "Good"},
+        ${req.body?.duesClear !== false}, ${classLabel})`;
+    await prisma.student.update({ where: { id: student.id }, data: { status: "LEFT" } });
+    return res.status(201).json({
+      tc: { id, tcNo, leavingDate, reason: req.body?.reason || null,
+        conduct: req.body?.conduct || "Good", duesClear: req.body?.duesClear !== false, classLabel },
+    });
+  })
+);
+router.get(
+  "/:schoolId/students/:studentId/tc",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    if (!(await tcTableReady())) return res.json({ tc: null });
+    const rows = await prisma.$queryRaw`
+      SELECT "id", "tcNo", "leavingDate"::text AS "leavingDate", "reason", "conduct",
+             "duesClear", "classLabel", "createdAt"
+      FROM "TransferCertificate"
+      WHERE "schoolId" = ${req.params.schoolId} AND "studentId" = ${req.params.studentId}
+      ORDER BY "createdAt" DESC LIMIT 1`;
+    return res.json({ tc: rows[0] || null });
+  })
+);
+
 router.patch(
   "/:schoolId/students/:studentId",
   requireAuth,

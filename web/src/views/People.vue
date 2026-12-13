@@ -5,6 +5,7 @@ import { api, session, friendlyError, fmtDate, myRole } from "../api.js";
 import { usePager, matchStatus } from "../composables/usePager.js";
 import Pager from "../components/Pager.vue";
 import StudentCard from "../components/StudentCard.vue";
+import { printAdmissionForm, printTC } from "../printDocs.js";
 
 const sid = session.schoolId;
 const loading = ref(true);
@@ -18,6 +19,7 @@ const memberships = ref([]);
 const guardians = ref([]);
 const msg = ref("");
 const schoolName = ref("Smart School");
+const schoolInfo = ref({ name: "Smart School" });
 
 const emptyStudent = () => ({
   admissionNo: "", fullName: "", classroomId: "", academicYearId: "", rollNo: "", photoUrl: "",
@@ -248,15 +250,46 @@ const teacherWa = (t) => {
   const m = memberships.value.find((x) => x.id === t.membershipId);
   return pWaHref(m?.user?.phone, t.displayName);
 };
+// Phase 99: TC + admission form print (student card se hi).
+const tcTarget = ref(null);
+const tcForm = ref({ leavingDate: "", reason: "", conduct: "Good", duesClear: true });
+const tcBusy = ref(false);
+const tcError = ref("");
+function openTc(s) {
+  tcTarget.value = s;
+  tcError.value = "";
+  tcForm.value = { leavingDate: new Date().toISOString().slice(0, 10), reason: "", conduct: "Good", duesClear: true };
+}
+async function issueTc() {
+  const s = tcTarget.value;
+  tcBusy.value = true; tcError.value = "";
+  const r = await api(`/schools/${sid}/students/${s.id}/tc`, { method: "POST", body: { ...tcForm.value } });
+  tcBusy.value = false;
+  if (r.status === 201) {
+    printTC(schoolInfo.value, s, r.json.tc);
+    tcTarget.value = null;
+    msg.value = `TC ${r.json.tc.tcNo} issued for ${s.fullName}.`;
+    load();
+  } else if (r.json?.error === "TC_ALREADY_ISSUED") {
+    const g = await api(`/schools/${sid}/students/${s.id}/tc`);
+    if (g.json?.tc) { printTC(schoolInfo.value, s, g.json.tc); tcTarget.value = null; }
+    else tcError.value = `TC already issued (${r.json.tcNo}).`;
+  } else tcError.value = r.json?.error === "DB_UPDATE_NEEDED"
+    ? "Run Apply database updates in the owner Console first."
+    : "TC could not be issued. Please try again.";
+}
 async function removeStudentRow(s) {
-  if (!confirm(`${s.fullName} ko school se remove kar dun? Record rehta hai, bas list se hat jayega.`)) return;
+  if (!confirm(`Remove ${s.fullName} from the school list? The record stays.`)) return;
   const r = await api(`/schools/${sid}/students/${s.id}`, { method: "PATCH", body: { status: "INACTIVE" } });
   if (r.ok) await load();
 }
 const route = useRoute();
 onMounted(async () => {
   const sres = await api(`/schools/${sid}`).catch(() => null);
-  if (sres?.json?.school?.name) schoolName.value = sres.json.school.name;
+  if (sres?.json?.school?.name) {
+    schoolName.value = sres.json.school.name;
+    schoolInfo.value = sres.json.school;
+  }
   await load();
   // Phase 38: dashboard se click karke aane par seedha sahi jagah —
   // ?tab=teachers&q=<name> teacher ko filter karke, ?class=<id>
@@ -613,6 +646,8 @@ function printTeacherCards(list) {
         <StudentCard v-for="s in stuPager.pageItems.value" :key="s.id" :student="s" :class-label="className(s.classroomId)">
           <template #actions>
             <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="startEdit(s)">Edit details</button>
+            <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printAdmissionForm(schoolInfo, s, className(s.classroomId))">🖨 Admission form</button>
+            <button v-if="canManage && s.status === 'ACTIVE'" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="openTc(s)">🎓 Issue TC</button>
             <button v-if="canManage" type="button" class="btn btn-ghost !py-1.5 text-xs !text-rose-600" @click="removeStudentRow(s)">Remove</button>
           </template>
         </StudentCard>
@@ -819,6 +854,28 @@ function printTeacherCards(list) {
           <button type="button" class="btn btn-ghost !py-1.5 text-xs !text-rose-600" :class="pWaHref(m.user?.phone, m.user?.fullName) ? '' : 'ml-auto'" @click="openMemberRemove(m)">🗑 Remove</button>
         </div>
         <p v-if="!memberList.length" class="text-sm text-slate-400">No active staff/parent logins found.</p>
+      </div>
+    </div>
+
+    <!-- Phase 99: TC modal -->
+    <div v-if="tcTarget" class="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-3" @click.self="tcTarget = null">
+      <div class="bg-white rounded-2xl w-full max-w-md p-4 text-left">
+        <h2 class="font-extrabold">🎓 Transfer Certificate — {{ tcTarget.fullName }}</h2>
+        <p class="text-sm text-slate-500 mt-1">Class {{ className(tcTarget.classroomId) }} · Adm {{ tcTarget.admissionNo }}. Issuing the TC marks the student as LEFT.</p>
+        <label class="label mt-3">Date of leaving</label>
+        <input v-model="tcForm.leavingDate" type="date" class="input" />
+        <label class="label mt-2">Reason for leaving</label>
+        <input v-model="tcForm.reason" class="input" placeholder="e.g. Family shifted" />
+        <label class="label mt-2">Conduct</label>
+        <select v-model="tcForm.conduct" class="input">
+          <option>Excellent</option><option>Good</option><option>Satisfactory</option>
+        </select>
+        <label class="flex items-center gap-2 text-sm mt-3"><input type="checkbox" v-model="tcForm.duesClear" /> All fees / dues clear</label>
+        <p v-if="tcError" class="text-sm text-rose-600 font-semibold mt-2">{{ tcError }}</p>
+        <div class="flex gap-2 mt-4">
+          <button type="button" class="btn btn-ghost" @click="tcTarget = null">Cancel</button>
+          <button type="button" class="btn btn-primary flex-1" :disabled="tcBusy" @click="issueTc">{{ tcBusy ? "Issuing…" : "Issue & Print TC" }}</button>
+        </div>
       </div>
     </div>
 

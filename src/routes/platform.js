@@ -196,6 +196,19 @@ const DB_UPDATE_STATEMENTS = [
   ["CardCredential: purpose column PIN/CARD (Phase 87)", `ALTER TABLE "CardCredential" ADD COLUMN IF NOT EXISTS "purpose" TEXT`],
   ["TeacherProfile: address column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "address" TEXT`],
   ["TeacherProfile: guardianName column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "guardianName" TEXT`],
+  ["TransferCertificate table (Phase 99)", `CREATE TABLE IF NOT EXISTS "TransferCertificate" (
+    "id" TEXT PRIMARY KEY,
+    "schoolId" TEXT NOT NULL REFERENCES "School"("id") ON DELETE CASCADE,
+    "studentId" TEXT NOT NULL,
+    "tcNo" TEXT NOT NULL,
+    "leavingDate" DATE NOT NULL,
+    "reason" TEXT,
+    "conduct" TEXT,
+    "duesClear" BOOLEAN NOT NULL DEFAULT true,
+    "classLabel" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE ("schoolId", "tcNo")
+  )`],
 ];
 
 router.post("/platform/apply-db-updates", asyncRoute(async (req, res) => {
