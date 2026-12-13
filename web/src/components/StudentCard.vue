@@ -70,7 +70,7 @@ const dobText = (d) => (d ? String(d).slice(0, 10) : "—");
       </div>
       <div>
         <dt class="text-[11px] font-semibold text-slate-400">FATHER</dt>
-        <dd class="font-medium">{{ student.fatherName || "—" }}</dd>
+        <dd class="font-medium">{{ student.fatherName || student.guardian?.name || "—" }}</dd>
       </div>
       <div>
         <dt class="text-[11px] font-semibold text-slate-400">MOTHER</dt>

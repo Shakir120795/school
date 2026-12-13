@@ -258,7 +258,7 @@ onMounted(() => {
         <dl class="grid grid-cols-2 gap-x-4 gap-y-3 mt-4 pt-4 border-t border-slate-100 text-sm">
           <div>
             <dt class="text-[11px] font-semibold text-slate-400">FATHER</dt>
-            <dd class="font-medium">{{ family?.fatherName || "—" }}</dd>
+            <dd class="font-medium">{{ family?.fatherName || primaryGuardian?.fullName || primaryGuardian?.name || "—" }}</dd>
           </div>
           <div>
             <dt class="text-[11px] font-semibold text-slate-400">MOTHER</dt>

@@ -258,7 +258,10 @@ function switchSchool(id) {
       <div v-else class="text-6xl md:text-7xl font-black text-[#0a2436] opacity-[0.06] text-center leading-tight px-6 select-none">{{ schoolInfo.name }}</div>
     </div>
     <!-- Desktop sidebar -->
-    <aside class="hidden md:flex md:w-64 md:flex-col bg-gradient-to-b from-[#0a2436] via-[#0b2e3f] to-[#07332a] text-white p-5 gap-1">
+    <!-- Phase 94: sidebar FIXED — page scroll ho, tab wahi rahe
+         (shakir: scroll par left tab upar chale jate thay, jagah
+         blank ho jati thi). -->
+    <aside class="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:sticky md:top-0 md:h-screen md:overflow-y-auto bg-gradient-to-b from-[#0a2436] via-[#0b2e3f] to-[#07332a] text-white p-5 gap-1">
       <div class="mb-6">
         <img v-if="schoolInfo?.logoUrl" :src="schoolInfo.logoUrl" alt="School logo" class="w-10 h-10 rounded-lg object-contain bg-white mb-2" />
         <span v-else-if="schoolInfo" class="grid place-items-center w-10 h-10 rounded-lg text-white text-sm font-bold mb-2" :style="{ background: tileColor(schoolInfo.name) }">{{ initialsOf(schoolInfo.name) }}</span>
