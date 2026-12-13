@@ -124,6 +124,13 @@ async function saveSerial(d) {
   if (r.status === 200) { syncMsg.value = `Serial saved for ${d.name}. The machine will connect by itself now.`; load(); }
   else syncMsg.value = r.json?.error === "SERIAL_IN_USE" ? "This serial number is already saved for another device." : `Could not save the serial (${r.json?.error || r.status}).`;
 }
+async function clearForeign(d) {
+  if (!confirm(`Clear old users from ${d.name}? Every card/PIN that does not belong to this school will be removed from the machine. This school's cards stay.`)) return;
+  syncMsg.value = "Clearing…";
+  const r = await api(`/schools/${sid}/devices/${d.id}/clear-foreign`, { method: "POST", body: {} });
+  if (r.status === 200) syncMsg.value = `${d.name}: ${r.json.deleted} old user(s) will be removed from the machine shortly.`;
+  else syncMsg.value = `Clear failed (${r.json?.error || r.status}).`;
+}
 async function syncDevice(d) {
   syncMsg.value = "Syncing…";
   const r = await api(`/schools/${sid}/devices/${d.id}/sync`, { method: "POST", body: {} });
@@ -279,6 +286,7 @@ async function onLogoFile(e) {
           <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="saveSerial(d)">Save serial</button>
           <button v-if="d.serialNo" type="button" class="btn btn-ghost !py-1.5 text-xs !text-rose-600" @click="removeSerial(d)">Remove serial</button>
           <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="syncDevice(d)">↻ Sync cards to machine</button>
+          <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="clearForeign(d)">🧹 Clear old users</button>
         </div>
       </div>
       <p v-if="syncMsg" class="text-sm mt-2 text-slate-600">{{ syncMsg }}</p>

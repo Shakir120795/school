@@ -4,7 +4,7 @@ import { requireAuth, requireSchool, ADMIN_ROLES } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, randomToken, hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
 import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady } from "../utils/deviceCompat.js";
-import { queueUserUpsert, queueUserDelete, queueFullSync } from "../services/deviceSync.js";
+import { queueUserUpsert, queueUserDelete, queueFullSync, queueClearForeignUsers } from "../services/deviceSync.js";
 
 // Phase 78 helpers: the card number itself (uidValue) is kept next to the
 // hash so gate devices can be synced; it is printed on the card, not a secret.
@@ -1650,6 +1650,19 @@ router.post(
     const r = await queueFullSync(req.params.schoolId, device.id);
     if (!r.ready) return res.status(503).json({ error: "DEVICE_SYNC_NOT_READY" });
     return res.json({ ok: true, queued: r.queued, skipped: r.skipped });
+  })
+);
+
+router.post(
+  "/:schoolId/devices/:deviceId/clear-foreign",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const device = await prisma.device.findFirst({ where: { id: req.params.deviceId, schoolId: req.params.schoolId }, select: { id: true } });
+    if (!device) return res.status(404).json({ error: "DEVICE_NOT_FOUND" });
+    const cleared = await queueClearForeignUsers(req.params.schoolId, device.id);
+    if (!cleared.ready) return res.status(503).json({ error: "DEVICE_SYNC_NOT_READY" });
+    return res.json({ ok: true, deleted: cleared.deleted });
   })
 );
 

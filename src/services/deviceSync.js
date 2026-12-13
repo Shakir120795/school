@@ -122,3 +122,21 @@ export async function queueFullSync(schoolId, deviceId) {
   }
   return { ready: true, queued, skipped };
 }
+
+// Phase 112: machine dusri school se aayi ho to purane user app se
+// hi saaf — dusri schools ke saare card/PIN ke DELETE command queue,
+// phir is school ka full sync. 500 bacche bhi ek click me.
+export async function queueClearForeignUsers(schoolId, deviceId) {
+  if (!(await deviceCommandsReady()) || !(await cardUidValueReady())) return { ready: false, deleted: 0 };
+  const rows = await prisma.$queryRaw`
+    SELECT DISTINCT "uidValue" AS pin FROM "CardCredential"
+    WHERE "kind" = 'NFC' AND "uidValue" IS NOT NULL
+      AND NOT ("schoolId" = ${schoolId} AND "status" = 'ACTIVE')`;
+  let deleted = 0;
+  for (const r of rows) {
+    if (!r.pin) continue;
+    await queue(schoolId, deviceId, userDeleteCommand(r.pin));
+    deleted += 1;
+  }
+  return { ready: true, deleted };
+}
