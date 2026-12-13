@@ -77,7 +77,7 @@ router.post(
     if (r.error) return res.status(401).json({ error: r.error });
     const teacher = await teacherForPhone(phone);
     if (!teacher) return res.status(401).json({ error: "NOT_WHITELISTED" });
-    return finishLogin(req, res, teacher);
+    return finishLogin(req, res, teacher, { roles: ["TEACHER"], audience: "teacher" });
   })
 );
 

@@ -58,19 +58,24 @@ export function publicUser(u) {
 
 // Shared tail of every password/OTP/TOTP login: session + memberships
 // in the exact shape the web account book expects.
-export async function finishLogin(req, res, user) {
+export async function finishLogin(req, res, user, opts = {}) {
+  // Phase 117: parent login me sirf PARENT membership, teacher login
+  // me sirf TEACHER — ek number dono ho tab bhi app alag-alag.
   const [{ refreshToken, sessionId }, memberships] = await Promise.all([
     issueSession(req, user),
     prisma.schoolMembership.findMany({
-      where: { userId: user.id, status: "ACTIVE" },
+      where: { userId: user.id, status: "ACTIVE", ...(opts.roles ? { role: { in: opts.roles } } : {}) },
       select: { id: true, schoolId: true, role: true },
     }),
   ]);
+  const pub = publicUser(user);
+  if (opts.displayName) pub.fullName = opts.displayName;
   return res.json({
     accessToken: signAccessToken(user, sessionId),
     refreshToken,
-    user: publicUser(user),
+    user: pub,
     memberships,
+    audience: opts.audience || null,
   });
 }
 

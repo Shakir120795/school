@@ -43,13 +43,13 @@ router.post(
     if (audience === "teacher") {
       const teacher = await teacherForPhone(v.phone);
       if (!teacher) return res.status(401).json({ error: "NOT_WHITELISTED" });
-      return finishLogin(req, res, teacher);
+      return finishLogin(req, res, teacher, { roles: ["TEACHER"], audience: "teacher" });
     }
     const guardians = await guardiansForPhone(v.phone);
     if (!guardians.length) return res.status(401).json({ error: "NOT_WHITELISTED" });
     const user = await ensureParentAccount(guardians);
     if (!user.isActive) return res.status(401).json({ error: "ACCOUNT_INACTIVE" });
-    return finishLogin(req, res, user);
+    return finishLogin(req, res, user, { roles: ["PARENT"], audience: "parent", displayName: guardians[0].fullName });
   })
 );
 

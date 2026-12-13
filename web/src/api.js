@@ -111,6 +111,7 @@ export const session = {
     accounts[user.id] = {
       user,
       memberships,
+      audience: json.audience || prev?.audience || null,
       accessToken: json.accessToken,
       refreshToken: json.refreshToken,
       schoolId,
@@ -237,7 +238,12 @@ export async function pruneDeadActiveAccount() {
   // saved login par naya field kabhi pahunchega hi nahi aur
   // teacher ki pehchan (My classes card, subject scope) fail
   // hoti rahegi.
-  const fresh = ms.filter((m) => m.status === "ACTIVE").map((m) => ({ id: m.id, schoolId: m.schoolId, role: m.role }));
+  // Phase 117: parent/teacher login ki membership alag rakho —
+  // /auth/me ki taaza list audience se chhant kar hi bharo.
+  const aud = active()?.audience;
+  const roleWanted = aud === "parent" ? "PARENT" : aud === "teacher" ? "TEACHER" : null;
+  const fresh = ms.filter((m) => m.status === "ACTIVE" && (!roleWanted || m.role === roleWanted))
+    .map((m) => ({ id: m.id, schoolId: m.schoolId, role: m.role }));
   // Phase 63: memberships ke saath schoolId ki bhi marammat —
   // stored schoolId agar taaza memberships me hai hi nahi
   // (stale book), to pehli ACTIVE membership ka school set kar
