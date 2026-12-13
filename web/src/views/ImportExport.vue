@@ -84,6 +84,7 @@ function exportAttendance() {
         <div class="flex flex-wrap gap-2 mb-2">
           <span class="chip bg-emerald-100 text-emerald-700">Added: {{ result.created }}</span>
           <span class="chip bg-sky-100 text-sky-700">Guardians linked: {{ result.guardiansLinked }}</span>
+          <span v-if="result.dobUpdated" class="chip bg-amber-100 text-amber-700">Date of birth filled: {{ result.dobUpdated }}</span>
           <span v-if="result.createdClasses.length" class="chip bg-violet-100 text-violet-700">New classes: {{ result.createdClasses.join(", ") }}</span>
           <span v-if="result.errors.length" class="chip bg-rose-100 text-rose-700">Skipped rows: {{ result.errors.length }}</span>
         </div>

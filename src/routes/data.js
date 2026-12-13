@@ -86,14 +86,39 @@ router.post("/schools/:schoolId/import/students", requireAuth, requireSchool(MAN
       continue;
     }
     seenInFile.add(admissionNo);
-    const existing = await prisma.student.findFirst({ where: { schoolId, admissionNo }, select: { id: true } });
+    const existing = await prisma.student.findFirst({ where: { schoolId, admissionNo }, select: { id: true, dateOfBirth: true } });
     if (existing) {
+      // Phase 95: wahi file dobara import karne par khaali DOB
+      // bhar jata hai (baaki kuch nahi badalta) — galat format se
+      // chhooti hui DOB theek karne ka raasta.
+      const dobRaw2 = pick(raw, ["dob", "dateOfBirth"]);
+      const m2 = dobRaw2 && String(dobRaw2).trim().match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);
+      const iso2 = dobRaw2 && String(dobRaw2).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+      const dob2 = iso2 ? new Date(`${iso2[1]}-${iso2[2]}-${iso2[3]}T00:00:00.000Z`)
+        : m2 ? new Date(`${m2[3]}-${m2[2].padStart(2, "0")}-${m2[1].padStart(2, "0")}T00:00:00.000Z`) : null;
+      if (dob2 && !existing.dateOfBirth) {
+        await prisma.student.update({ where: { id: existing.id }, data: { dateOfBirth: dob2 } });
+        result.dobUpdated = (result.dobUpdated || 0) + 1;
+        continue;
+      }
       result.errors.push({ row: rowNo, admissionNo, error: "ALREADY_EXISTS" });
       continue;
     }
     try {
       const cls = await resolveClass(pick(raw, ["className", "class"]), pick(raw, ["section"]));
       const dobRaw = pick(raw, ["dob", "dateOfBirth"]);
+      // Phase 95: school ki list me DOB aksar DD.MM.YYYY hota hai
+      // (Chaudhary C.M. ke 214 DOB isi format me thay aur purana
+      // parser sirf YYYY-MM-DD leta tha — saare chhoot gaye).
+      const parseDob = (v) => {
+        if (!v) return null;
+        const t = String(v).trim();
+        let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00.000Z`);
+        m = t.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);
+        if (m) return new Date(`${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}T00:00:00.000Z`);
+        return null;
+      };
       const student = await prisma.student.create({
         data: {
           schoolId, admissionNo, fullName,
@@ -104,7 +129,7 @@ router.post("/schools/:schoolId/import/students", requireAuth, requireSchool(MAN
           fatherName: pick(raw, ["fatherName", "father"]),
           motherName: pick(raw, ["motherName", "mother"]),
           address: pick(raw, ["address"]),
-          dateOfBirth: dobRaw && /^\d{4}-\d{2}-\d{2}/.test(dobRaw) ? new Date(`${dobRaw.slice(0, 10)}T00:00:00.000Z`) : null,
+          dateOfBirth: parseDob(dobRaw),
         },
       });
       result.created++;
