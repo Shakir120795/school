@@ -160,8 +160,6 @@ async function saveEdit() {
     editSaving.value = false;
   }
 }
-const link = ref({ studentId: "", guardianId: "", isPrimary: false });
-const newGuardian = ref({ fullName: "", phone: "", email: "" });
 const newTeacher = ref({ phone: "", fullName: "", displayName: "" });
 const assign = ref({ teacherId: "", classroomId: "", subjectId: "", academicYearId: "" });
 const incharge = ref({ teacherId: "", classroomId: "", academicYearId: "", effectiveFrom: "" });
@@ -286,13 +284,6 @@ async function addStudent() {
   };
   note(await api(`/schools/${sid}/students`, { method: "POST", body }), "Student added.");
   newStudent.value = emptyStudent();
-}
-async function addGuardian() {
-  note(await api(`/schools/${sid}/guardians`, { method: "POST", body: newGuardian.value }), "Guardian added.");
-  newGuardian.value = { fullName: "", phone: "", email: "" };
-}
-async function linkGuardian() {
-  note(await api(`/schools/${sid}/students/${link.value.studentId}/guardians`, { method: "POST", body: { guardianId: link.value.guardianId, isPrimary: link.value.isPrimary } }), "Guardian linked.");
 }
 async function addTeacher() {
   // Phase 86: teacher = naam + mobile bas. Login mobile OTP se,
@@ -627,8 +618,9 @@ function printTeacherCards(list) {
         <p v-else-if="nfcStudentId" class="text-sm text-slate-400 mt-2">No NFC card linked to this student yet.</p>
       </div>
 
-      <h2 class="font-bold mt-6 mb-1">👨‍👩‍👧 Parents — add or link with a student</h2>
-      <p class="text-sm text-slate-500 mb-3">Parents are not a separate list — a parent is always shown with their child above. Add a new parent here, then link them to their student; the parent's name and mobile then appear on that student's card.</p>
+      <!-- Phase 93: parent automatic judta hai (bacche ke record me
+           guardian naam+mobile = OTP login). Purane manual
+           Add/Link parent box shakir ke kehne par hataye. -->
       <form class="card grid md:grid-cols-3 gap-3 mb-4 !border-brand-300" @submit.prevent="quickAdmission">
         <div class="md:col-span-3 font-semibold">⚡ Quick admission — student + parent in one go</div>
         <div><label class="label">Admission No</label><input v-model="quick.admissionNo" required class="input" /></div>
@@ -638,22 +630,6 @@ function printTeacherCards(list) {
         <div><label class="label">Parent mobile</label><input v-model="quick.parentPhone" class="input" /></div>
         <div class="flex items-end"><button class="btn btn-primary w-full" :disabled="quickBusy">{{ quickBusy ? "Saving…" : "Admit student" }}</button></div>
       </form>
-      <div class="grid md:grid-cols-2 gap-4">
-        <form class="card grid gap-3" @submit.prevent="addGuardian">
-          <div class="font-semibold">Add parent (guardian)</div>
-          <input v-model="newGuardian.fullName" required class="input" placeholder="Full name" />
-          <input v-model="newGuardian.phone" class="input" placeholder="Phone" />
-          <input v-model="newGuardian.email" class="input" placeholder="Email" />
-          <button class="btn btn-primary">Add parent</button>
-        </form>
-        <form class="card grid gap-3" @submit.prevent="linkGuardian">
-          <div class="font-semibold">Link parent → student</div>
-          <select v-model="link.studentId" required class="input"><option value="">Student…</option><option v-for="s in students" :key="s.id" :value="s.id">{{ s.fullName }} ({{ s.admissionNo }})</option></select>
-          <select v-model="link.guardianId" required class="input"><option value="">Parent…</option><option v-for="g in guardians" :key="g.id" :value="g.id">{{ g.fullName }}</option></select>
-          <label class="text-sm flex gap-2 items-center"><input type="checkbox" v-model="link.isPrimary" /> Primary parent (guardian)</label>
-          <button class="btn btn-primary">Link</button>
-        </form>
-      </div>
     </div>
 
     <div v-if="tab === 'teachers'">
