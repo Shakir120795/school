@@ -1763,7 +1763,9 @@ router.post(
     if (!student) return res.status(404).json({ error: "STUDENT_NOT_FOUND" });
     const tokenHash = hashToken(nfcToken(uid));
     const existing = await prisma.cardCredential.findUnique({ where: { tokenHash } });
-    if (existing && existing.schoolId !== schoolId) return res.status(409).json({ error: "NFC_CARD_IN_USE" });
+    // Phase 113: revoke ho chuka card dusri school me link ho sakta
+    // hai (machine/card school badle to). Sirf ACTIVE card rokta hai.
+    if (existing && existing.schoolId !== schoolId && existing.status === "ACTIVE") return res.status(409).json({ error: "NFC_CARD_IN_USE" });
     if (existing && existing.status === "ACTIVE") {
       if (existing.studentId !== student.id) return res.status(409).json({ error: "NFC_CARD_IN_USE" });
       await storeCardUidValue(existing.id, uid);
@@ -1786,7 +1788,7 @@ router.post(
       if (existing) {
         return tx.cardCredential.update({
           where: { id: existing.id },
-          data: { studentId: student.id, teacherProfileId: null, ownerType: "STUDENT", status: "ACTIVE", issuedAt: new Date(), revokedAt: null, revokeReason: null, uidLast4: uid.slice(-4) },
+          data: { schoolId, studentId: student.id, teacherProfileId: null, ownerType: "STUDENT", status: "ACTIVE", issuedAt: new Date(), revokedAt: null, revokeReason: null, uidLast4: uid.slice(-4) },
         });
       }
       return tx.cardCredential.create({
