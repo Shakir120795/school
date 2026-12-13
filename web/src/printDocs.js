@@ -99,3 +99,47 @@ export function printTC(school, s, tc) {
   </div>`;
   return openPrint(`Transfer Certificate — ${s.fullName}`, body);
 }
+
+// Phase 100: marksheet — ek student ya poori class (har sheet
+// alag page). Pass rule 33%; promoted line next class ke saath.
+export function marksheetHtml(school, classroom, s, nextClassLabel) {
+  const o = s.overall;
+  const rows = s.rows.map((r) => `<tr>
+    <td>${esc(r.subjectName)} <span style="color:#666;font-size:12px">(${esc(r.examName)})</span></td>
+    <td style="text-align:center">${esc(r.maxMarks)}</td>
+    <td style="text-align:center;font-weight:bold">${esc(r.marksObtained)}</td>
+    <td style="text-align:center">${esc(r.percentage)}%</td>
+    <td style="text-align:center">${esc(r.grade)}</td></tr>`).join("");
+  const result = !o ? "—" : o.pass
+    ? (nextClassLabel ? `PASS — Promoted to Class ${nextClassLabel}` : "PASS")
+    : "FAIL — Repeat in same class";
+  return `<div class="sheet" style="page-break-after:always">${head(school)}
+    <div class="doc">MARKSHEET</div>
+    <div class="meta"><span>Class: <b>${esc(classroom.name)}${classroom.section ? "-" + esc(classroom.section) : ""}</b></span><span>Adm No: <b>${esc(s.admissionNo)}</b></span></div>
+    <table>
+      ${row("Student Name", s.fullName)}
+      ${row("Father's Name", s.fatherName)}
+      ${row("Mother's Name", s.motherName)}
+      ${s.rollNo ? row("Roll No", s.rollNo) : ""}
+    </table>
+    <table style="margin-top:16px">
+      <tr style="background:#0a2436;color:#fff"><td><b>Subject</b></td><td style="text-align:center"><b>Max</b></td><td style="text-align:center"><b>Obtained</b></td><td style="text-align:center"><b>%</b></td><td style="text-align:center"><b>Grade</b></td></tr>
+      ${rows || '<tr><td colspan="5">No marks entered yet.</td></tr>'}
+      ${o ? `<tr style="font-weight:bold;background:#eef4f8"><td>Total</td><td style="text-align:center">${esc(o.totalMax)}</td><td style="text-align:center">${esc(o.totalObtained)}</td><td style="text-align:center">${esc(o.percentage)}%</td><td style="text-align:center">${esc(o.grade)}</td></tr>` : ""}
+    </table>
+    <table style="margin-top:14px">
+      ${s.rank ? row("Class Rank", s.rank) : ""}
+      ${s.attendancePct !== null && s.attendancePct !== undefined ? row("Attendance", `${s.attendancePct}%`) : ""}
+      ${row("Result", result)}
+    </table>
+    <div class="sign">
+      <div><div class="line">Class Teacher</div></div>
+      <div><div class="line">Principal Signature &amp; Seal</div></div>
+    </div>
+  </div>`;
+}
+
+export function printMarksheets(school, classroom, students, nextClassLabel) {
+  const body = students.map((s) => marksheetHtml(school, classroom, s, nextClassLabel)).join("");
+  return openPrint(`Marksheets — Class ${classroom.name}`, body);
+}

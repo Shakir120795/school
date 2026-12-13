@@ -226,4 +226,76 @@ router.get("/schools/:schoolId/exams/report", requireAuth, requireSchool(ALL), a
   });
 }));
 
+// Phase 100: class marksheet data — har student ke subject-wise
+// marks, total, %, grade, rank, attendance aur pass/fail (33% rule).
+// Print frontend karta hai; promotion Phase 101 me isi pass rule par.
+export const PASS_PCT = 33;
+router.get("/schools/:schoolId/exams/marksheet", requireAuth, requireSchool(STAFF), asyncRoute(async (req, res) => {
+  const schoolId = req.params.schoolId;
+  const classroomId = req.query.classroomId;
+  if (!classroomId) return res.status(400).json({ error: "CLASSROOM_REQUIRED" });
+  const classroom = await prisma.classroom.findFirst({ where: { id: classroomId, schoolId } });
+  if (!classroom) return res.status(404).json({ error: "CLASS_NOT_FOUND" });
+  if (!(await canActOnClass(req, schoolId, classroom.id))) return res.status(403).json({ error: "CLASS_NOT_ASSIGNED" });
+  const [students, exams] = await Promise.all([
+    prisma.student.findMany({
+      where: { schoolId, classroomId, status: "ACTIVE" },
+      select: { id: true, fullName: true, admissionNo: true, rollNo: true, fatherName: true, motherName: true,
+        guardianLinks: { where: { isPrimary: true }, select: { guardian: { select: { fullName: true } } }, take: 1 } },
+      orderBy: { fullName: "asc" },
+    }),
+    prisma.exam.findMany({
+      where: { schoolId, classroomId },
+      include: { subject: true },
+      orderBy: [{ examDate: "asc" }],
+    }),
+  ]);
+  const marks = await prisma.examMark.findMany({
+    where: { schoolId, examId: { in: exams.map((e) => e.id) }, studentId: { in: students.map((s) => s.id) } },
+  });
+  const markOf = new Map(marks.map((m) => [`${m.examId}:${m.studentId}`, m.marksObtained]));
+  // Attendance % (current session ke marked din)
+  const att = await prisma.studentAttendance.groupBy({
+    by: ["studentId", "status"],
+    where: { schoolId, studentId: { in: students.map((s) => s.id) } },
+    _count: { _all: true },
+  });
+  const attOf = new Map();
+  for (const a of att) {
+    const cur = attOf.get(a.studentId) || { marked: 0, present: 0 };
+    cur.marked += a._count._all;
+    if (["PRESENT", "LATE", "HALF_DAY"].includes(a.status)) cur.present += a._count._all;
+    attOf.set(a.studentId, cur);
+  }
+  const list = students.map((s) => {
+    const rows = exams
+      .filter((e) => markOf.has(`${e.id}:${s.id}`))
+      .map((e) => {
+        const obtained = markOf.get(`${e.id}:${s.id}`);
+        const pct = pctOf(obtained, e.maxMarks);
+        return { examName: e.name, subjectName: e.subject.name, maxMarks: e.maxMarks,
+          marksObtained: obtained, percentage: pct, grade: gradeFor(pct) };
+      });
+    const totalMax = rows.reduce((a, r) => a + r.maxMarks, 0);
+    const totalObtained = rows.reduce((a, r) => a + r.marksObtained, 0);
+    const pct = pctOf(totalObtained, totalMax);
+    const a = attOf.get(s.id);
+    return {
+      id: s.id, fullName: s.fullName, admissionNo: s.admissionNo, rollNo: s.rollNo,
+      fatherName: s.fatherName || s.guardianLinks?.[0]?.guardian?.fullName || null,
+      motherName: s.motherName,
+      rows,
+      overall: rows.length ? { totalMax, totalObtained, percentage: pct, grade: gradeFor(pct), pass: pct >= PASS_PCT } : null,
+      attendancePct: a?.marked ? Math.round((a.present / a.marked) * 1000) / 10 : null,
+    };
+  });
+  const ranked = list.filter((s) => s.overall).sort((x, y) => y.overall.percentage - x.overall.percentage);
+  ranked.forEach((s, i) => { s.rank = i > 0 && ranked[i - 1].overall.percentage === s.overall.percentage ? ranked[i - 1].rank : i + 1; });
+  return res.json({
+    classroom: { id: classroom.id, name: classroom.name, section: classroom.section },
+    passPct: PASS_PCT,
+    students: list,
+  });
+}));
+
 export default router;

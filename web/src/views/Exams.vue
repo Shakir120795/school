@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { api, session, fmtDate } from "../api.js";
 import { usePager } from "../composables/usePager.js";
 import Pager from "../components/Pager.vue";
+import { printMarksheets } from "../printDocs.js";
 
 // Exams & marks (Phase 18). Staff create exams and enter marks;
 // parents see the report card only after results are published.
@@ -112,7 +113,37 @@ async function loadReport() {
   const r = await api(`/schools/${sid}/exams/report?studentId=${reportChild.value}`);
   if (r.status === 200) report.value = r.json;
 }
-onMounted(async () => { if (isParent) await loadParent(); else await loadStaff(); });
+// Phase 100: marksheet print — class chuno, list dekho, ek ya
+// poori class ki marksheet print karo.
+const msClassId = ref("");
+const msData = ref(null);
+const msBusy = ref(false);
+const schoolInfo = ref({ name: "Smart School" });
+const NEXT_CLASS = { PG: "Nursery", NURSERY: "LKG", LKG: "UKG", UKG: "1" };
+function nextClassLabel(name) {
+  const key = String(name || "").trim().toUpperCase().replace(/^CLASS\s+/, "");
+  if (NEXT_CLASS[key]) return NEXT_CLASS[key];
+  const n = parseInt(key, 10);
+  return Number.isFinite(n) && n < 10 ? String(n + 1) : null;
+}
+async function loadMarksheet() {
+  if (!msClassId.value) return;
+  msBusy.value = true;
+  const r = await api(`/schools/${sid}/exams/marksheet?classroomId=${msClassId.value}`);
+  msBusy.value = false;
+  if (r.status === 200) msData.value = r.json;
+  else err.value = "Marksheet could not be loaded.";
+}
+function printMs(students) {
+  if (!msData.value) return;
+  printMarksheets(schoolInfo.value, msData.value.classroom, students, nextClassLabel(msData.value.classroom.name));
+}
+onMounted(async () => {
+  const sres = await api(`/schools/${sid}`).catch(() => null);
+  if (sres?.json?.school) schoolInfo.value = sres.json.school;
+  if (isParent) await loadParent();
+  else { await loadStaff(); if (classes.value.length) { msClassId.value = classes.value[0].id; loadMarksheet(); } }
+});
 </script>
 
 <template>
@@ -156,6 +187,30 @@ onMounted(async () => { if (isParent) await loadParent(); else await loadStaff()
         <p v-if="loading" class="card text-sm text-slate-400 animate-pulse">Loading exams…</p>
         <p v-else-if="!exams.length" class="card text-sm text-slate-400">No exams yet.</p>
       </div>
+
+      <section class="card mb-4">
+        <h2 class="font-bold mb-1">🖨 Marksheet print</h2>
+        <p class="text-sm text-slate-500 mb-3">Subject-wise marks, total, percentage, grade, rank, attendance and result. Pass mark is 33%.</p>
+        <div class="flex flex-wrap gap-2 items-center mb-3">
+          <select v-model="msClassId" class="input !w-56" @change="loadMarksheet">
+            <option v-for="c in classes" :key="c.id" :value="c.id">Class {{ c.name }}{{ c.section ? "-" + c.section : "" }}</option>
+          </select>
+          <button type="button" class="btn btn-primary" :disabled="!msData?.students?.length" @click="printMs(msData.students)">Print whole class</button>
+          <span v-if="msBusy" class="text-sm text-slate-400 animate-pulse">Loading…</span>
+        </div>
+        <div v-if="msData" class="grid gap-1.5">
+          <div v-for="s in msData.students" :key="s.id" class="flex flex-wrap items-center gap-2 text-sm border border-slate-100 rounded-xl px-3 py-2">
+            <span class="font-medium">{{ s.fullName }}</span>
+            <span class="text-xs text-slate-400">{{ s.admissionNo }}</span>
+            <span v-if="s.overall" class="chip font-bold" :class="s.overall.pass ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'">
+              {{ s.overall.percentage }}% · {{ s.overall.grade }} · {{ s.overall.pass ? "PASS" : "FAIL" }}<span v-if="s.rank"> · Rank {{ s.rank }}</span>
+            </span>
+            <span v-else class="text-xs text-slate-400">No marks yet</span>
+            <button type="button" class="btn btn-ghost !py-1.5 ml-auto" @click="printMs([s])">🖨 Marksheet</button>
+          </div>
+          <p v-if="!msData.students.length" class="text-sm text-slate-400">No students in this class.</p>
+        </div>
+      </section>
 
       <section v-if="selected" class="card">
         <h2 class="font-bold mb-1">Enter marks — {{ selected.name }} ({{ selected.subject?.name }}, max {{ selected.maxMarks }})</h2>
