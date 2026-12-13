@@ -1619,9 +1619,15 @@ router.patch(
   asyncRoute(async (req, res) => {
     if (!(await deviceSerialReady())) return res.status(503).json({ error: "DEVICE_SYNC_NOT_READY" });
     const serialNo = String(req.body?.serialNo || "").trim();
-    if (!/^[A-Za-z0-9-]{4,32}$/.test(serialNo)) return res.status(400).json({ error: "INVALID_SERIAL" });
+    // Phase 110: khaali serial = machine unbind (dusri school me
+    // lagane ke liye pehle yahan se hatana padta hai).
+    if (serialNo && !/^[A-Za-z0-9-]{4,32}$/.test(serialNo)) return res.status(400).json({ error: "INVALID_SERIAL" });
     const device = await prisma.device.findFirst({ where: { id: req.params.deviceId, schoolId: req.params.schoolId }, select: { id: true } });
     if (!device) return res.status(404).json({ error: "DEVICE_NOT_FOUND" });
+    if (!serialNo) {
+      await prisma.$executeRaw`UPDATE "Device" SET "serialNo" = NULL WHERE "id" = ${device.id}`;
+      return res.json({ ok: true, serialNo: null });
+    }
     try {
       await prisma.$executeRaw`UPDATE "Device" SET "serialNo" = ${serialNo} WHERE "id" = ${device.id}`;
     } catch (e) {

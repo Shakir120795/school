@@ -113,6 +113,12 @@ async function addRoom() { note(await api(`/schools/${sid}/classrooms`, { method
 async function addSubject() { note(await api(`/schools/${sid}/subjects`, { method: "POST", body: subject.value }), "Subject added."); }
 const serialInputs = ref({});
 const syncMsg = ref("");
+async function removeSerial(d) {
+  if (!confirm(`Remove serial ${d.serialNo} from ${d.name}? The machine will stop sending attendance to this school. You can then add it in another school.`)) return;
+  const r = await api(`/schools/${sid}/devices/${d.id}/serial`, { method: "PATCH", body: { serialNo: "" } });
+  if (r.status === 200) { syncMsg.value = `Serial removed from ${d.name}. Now add the machine in the other school's Settings.`; load(); }
+  else syncMsg.value = "Could not remove the serial.";
+}
 async function saveSerial(d) {
   const r = await api(`/schools/${sid}/devices/${d.id}/serial`, { method: "PATCH", body: { serialNo: serialInputs.value[d.id] || "" } });
   if (r.status === 200) { syncMsg.value = `Serial saved for ${d.name}. The machine will connect by itself now.`; load(); }
@@ -271,6 +277,7 @@ async function onLogoFile(e) {
         <div class="flex flex-wrap gap-2 items-center mt-1.5">
           <input v-model="serialInputs[d.id]" class="input !w-56 !py-1.5 text-xs" :placeholder="d.serialNo ? `Serial: ${d.serialNo}` : 'Machine serial no. (SN)'" />
           <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="saveSerial(d)">Save serial</button>
+          <button v-if="d.serialNo" type="button" class="btn btn-ghost !py-1.5 text-xs !text-rose-600" @click="removeSerial(d)">Remove serial</button>
           <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="syncDevice(d)">↻ Sync cards to machine</button>
         </div>
       </div>
