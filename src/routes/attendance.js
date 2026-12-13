@@ -186,16 +186,67 @@ router.post(
   requireAuth,
   requireSchool(ADMIN_ROLES),
   asyncRoute(async (req, res) => {
-    const missing = requireFields(req.body, ["localDate", "name"]);
-    if (missing) return res.status(400).json({ error: "MISSING_FIELDS", missing });
-    const holiday = await prisma.holiday.create({
-      data: {
-        schoolId: req.params.schoolId,
-        localDate: new Date(`${req.body.localDate}T00:00:00.000Z`),
-        name: req.body.name,
-      },
+    // Phase 105: holiday range — Diwali 5 din, summer vacation
+    // 40 din, ek-ek tareekh nahi dalni. from/to dono date picker se.
+    const name = String(req.body?.name || "").trim();
+    const from = req.body?.from || req.body?.localDate;
+    const to = req.body?.to || from;
+    if (!name || !from) return res.status(400).json({ error: "MISSING_FIELDS" });
+    const start = new Date(`${from}T00:00:00.000Z`);
+    const end = new Date(`${to}T00:00:00.000Z`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+      return res.status(400).json({ error: "INVALID_RANGE" });
+    }
+    const days = Math.round((end - start) / 86400000) + 1;
+    if (days > 120) return res.status(400).json({ error: "RANGE_TOO_LONG" });
+    const rows = [];
+    for (let i = 0; i < days; i += 1) {
+      rows.push({ schoolId: req.params.schoolId, name, localDate: new Date(start.getTime() + i * 86400000) });
+    }
+    const created = await prisma.holiday.createMany({ data: rows, skipDuplicates: true });
+    return res.status(201).json({ ok: true, days, created: created.count });
+  })
+);
+
+// Phase 105: aaj kin classes ki roll-call nahi lagi — dashboard
+// warning admin + teacher dono ko. Holiday/Sunday par warning nahi.
+router.get(
+  "/schools/:schoolId/attendance/missing-today",
+  requireAuth,
+  requireSchool(STAFF_READ),
+  asyncRoute(async (req, res) => {
+    const schoolId = req.params.schoolId;
+    const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { timezone: true } });
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: school?.timezone || "Asia/Kolkata" });
+    const weekday = new Date(`${today}T00:00:00.000Z`).getUTCDay();
+    const policy = await prisma.attendancePolicy.findFirst({
+      where: { schoolId, appliesTo: "STUDENT", isActive: true }, orderBy: { createdAt: "desc" },
     });
-    return res.status(201).json({ holiday });
+    const working = policy?.workingWeekdays?.length ? policy.workingWeekdays : [1, 2, 3, 4, 5, 6];
+    const holiday = await prisma.holiday.findFirst({
+      where: { schoolId, localDate: new Date(`${today}T00:00:00.000Z`) },
+    });
+    if (!working.includes(weekday) || holiday) {
+      return res.json({ date: today, schoolDay: false, holiday: holiday?.name || null, missing: [] });
+    }
+    const classrooms = await prisma.classroom.findMany({
+      where: { schoolId },
+      select: { id: true, name: true, section: true, _count: { select: { students: { where: { status: "ACTIVE" } } } } },
+    });
+    const marked = await prisma.studentAttendance.findMany({
+      where: { schoolId, localDate: new Date(`${today}T00:00:00.000Z`) },
+      select: { student: { select: { classroomId: true } } },
+    });
+    const markedClasses = new Set(marked.map((m) => m.student.classroomId));
+    let missing = classrooms
+      .filter((c) => c._count.students > 0 && !markedClasses.has(c.id))
+      .map((c) => ({ id: c.id, label: `${c.name}${c.section ? "-" + c.section : ""}`, students: c._count.students }));
+    if (req.membership.role === "TEACHER") {
+      const { teacherClassIds } = await import("../services/teacherClasses.js");
+      const ids = await teacherClassIds(schoolId, req.membership.id);
+      missing = missing.filter((c) => ids.includes(c.id));
+    }
+    return res.json({ date: today, schoolDay: true, holiday: null, missing });
   })
 );
 

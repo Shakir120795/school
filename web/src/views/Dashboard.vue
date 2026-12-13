@@ -17,7 +17,8 @@ const notices = ref([]);
 const holidays = ref([]);
 const school = ref(null);
 const loading = ref(true);
-const holForm = ref({ localDate: "", name: "" });
+const holForm = ref({ from: "", to: "", name: "" });
+const missingRoll = ref([]);
 const msg = ref("");
 
 const isManager = ["SCHOOL_ADMIN", "PRINCIPAL"].includes(role);
@@ -165,13 +166,15 @@ async function load() {
   holidays.value = h.json.holidays || [];
   school.value = s.json.school || null;
   loading.value = false;
+  const mr = await api(`/schools/${sid}/attendance/missing-today`).catch(() => null);
+  if (mr?.status === 200) missingRoll.value = mr.json.missing || [];
 }
 async function addHoliday() {
-  if (!holForm.value.localDate || !holForm.value.name) return;
-  const r = await api(`/schools/${sid}/holidays`, { method: "POST", body: holForm.value });
+  if (!holForm.value.from || !holForm.value.name) return;
+  const r = await api(`/schools/${sid}/holidays`, { method: "POST", body: { name: holForm.value.name, from: holForm.value.from, to: holForm.value.to || holForm.value.from } });
   if (r.status === 201) {
-    msg.value = "Holiday added.";
-    holForm.value = { localDate: "", name: "" };
+    msg.value = `Holiday added (${r.json.days} day${r.json.days > 1 ? "s" : ""}).`;
+    holForm.value = { from: "", to: "", name: "" };
     const h = await api(`/schools/${sid}/holidays`);
     holidays.value = h.json.holidays || [];
   } else msg.value = r.json.error || "Could not add holiday.";
@@ -295,6 +298,12 @@ onMounted(() => { if (role !== "PARENT" && role !== "PLATFORM_ADMIN") { load(); 
 
     <div v-if="loading" class="card text-slate-500">Loading…</div>
     <template v-else-if="A">
+      <div v-if="missingRoll.length" class="card !py-3 mb-4 bg-amber-50 border border-amber-200">
+        <div class="font-bold text-amber-800">⚠️ Roll-call not done today — {{ missingRoll.length }} class{{ missingRoll.length > 1 ? "es" : "" }}</div>
+        <div class="flex flex-wrap gap-1.5 mt-2">
+          <router-link v-for="c in missingRoll" :key="c.id" to="/rollcall" class="chip bg-white text-amber-700 font-bold border border-amber-200">Class {{ c.label }} · {{ c.students }} students</router-link>
+        </div>
+      </div>
       <!-- Stat row -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <div class="card flex items-center gap-3">
@@ -367,8 +376,9 @@ onMounted(() => { if (role !== "PARENT" && role !== "PLATFORM_ADMIN") { load(); 
               <button v-if="isManager" type="button" class="text-rose-500 text-xs font-semibold" @click="removeHoliday(h.id)">Remove</button>
             </div>
             <form v-if="isManager" class="grid grid-cols-2 gap-2 mt-3" @submit.prevent="addHoliday">
-              <input v-model="holForm.localDate" type="date" class="input" required />
-              <input v-model="holForm.name" class="input" placeholder="Holiday name" required />
+              <input v-model="holForm.name" class="input col-span-2" placeholder="Holiday name (e.g. Diwali, Summer Vacation)" required />
+              <div><label class="label">From</label><input v-model="holForm.from" type="date" class="input" required /></div>
+              <div><label class="label">To</label><input v-model="holForm.to" type="date" class="input" /></div>
               <button class="btn btn-primary col-span-2 !py-2">Add holiday</button>
             </form>
             <p v-if="msg" class="text-xs text-brand-700 mt-2">{{ msg }}</p>
