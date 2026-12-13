@@ -799,7 +799,7 @@ function printTeacherCards(list) {
         <div><label class="label">Full name</label><input v-model="newHelper.fullName" required class="input" /></div>
         <div><label class="label">Father / Husband name</label><input v-model="newHelper.guardianName" class="input" /></div>
         <div><label class="label">Address</label><input v-model="newHelper.address" class="input" /></div>
-        <div class="flex items-end"><button class="btn btn-primary w-full">Add helper</button></div>
+        <div class="flex items-end"><button class="btn btn-primary w-full">Add staff</button></div>
       </form>
       <div v-if="helpers.length" class="grid md:grid-cols-2 gap-3 mb-4">
         <div v-for="t in helpers" :key="t.id" class="card">
