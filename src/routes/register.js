@@ -191,8 +191,8 @@ router.get("/schools/:schoolId/kit", requireAuth, requireSchool(VIEW), asyncRout
   try {
     const rows = await prisma.$queryRaw`SELECT "item", "pricePaise" FROM "KitPrice" WHERE "schoolId" = ${schoolId}`;
     prices = Object.fromEntries(rows.map((r) => [r.item, r.pricePaise]));
-    const paid = await prisma.$queryRaw`SELECT "id", "kitPaidPaise" FROM "Student" WHERE "schoolId" = ${schoolId}`;
-    paidOf = new Map(paid.map((r) => [r.id, r.kitPaidPaise]));
+    const paid = await prisma.$queryRaw`SELECT "id", "kitPaidPaise", "kitExtraPaise" FROM "Student" WHERE "schoolId" = ${schoolId}`;
+    paidOf = new Map(paid.map((r) => [r.id, r]));
   } catch { /* table/column pending — prices khaali */ }
   return res.json({
     kitReady: kit !== null,
@@ -201,7 +201,8 @@ router.get("/schools/:schoolId/kit", requireAuth, requireSchool(VIEW), asyncRout
       id: s.id, fullName: s.fullName, admissionNo: s.admissionNo,
       classroomId: s.classroomId, classLabel: classLabel(s.classroom),
       kit: kit ? kit.get(s.id) || NO_KIT : null,
-      kitPaidPaise: paidOf.get(s.id) || 0,
+      kitPaidPaise: paidOf.get(s.id)?.kitPaidPaise || 0,
+      kitExtraPaise: paidOf.get(s.id)?.kitExtraPaise || 0,
     })),
   });
 }));
@@ -282,8 +283,8 @@ router.get("/schools/:schoolId/register/my", requireAuth, requireSchool(["PARENT
   try {
     const rows = await prisma.$queryRaw`SELECT "item", "pricePaise" FROM "KitPrice" WHERE "schoolId" = ${schoolId}`;
     prices = Object.fromEntries(rows.map((r) => [r.item, r.pricePaise]));
-    const paid = await prisma.$queryRaw`SELECT "id", "kitPaidPaise" FROM "Student" WHERE "schoolId" = ${schoolId}`;
-    paidOf = new Map(paid.map((r) => [r.id, r.kitPaidPaise]));
+    const paid = await prisma.$queryRaw`SELECT "id", "kitPaidPaise", "kitExtraPaise" FROM "Student" WHERE "schoolId" = ${schoolId}`;
+    paidOf = new Map(paid.map((r) => [r.id, r]));
   } catch { /* pending */ }
   return res.json({
     kitReady: kit !== null,
@@ -292,7 +293,8 @@ router.get("/schools/:schoolId/register/my", requireAuth, requireSchool(["PARENT
       id: s.id, fullName: s.fullName, classLabel: classLabel(s.classroom),
       fees: fees.get(s.id) || NO_FEES,
       kit: kit ? kit.get(s.id) || NO_KIT : null,
-      kitPaidPaise: paidOf.get(s.id) || 0,
+      kitPaidPaise: paidOf.get(s.id)?.kitPaidPaise || 0,
+      kitExtraPaise: paidOf.get(s.id)?.kitExtraPaise || 0,
     })),
   });
 }));
@@ -311,15 +313,15 @@ router.post("/schools/:schoolId/kit/remind", requireAuth, requireSchool(["SCHOOL
   try {
     const rows = await prisma.$queryRaw`SELECT "item", "pricePaise" FROM "KitPrice" WHERE "schoolId" = ${schoolId}`;
     prices = Object.fromEntries(rows.map((r) => [r.item, r.pricePaise]));
-    const paid = await prisma.$queryRaw`SELECT "id", "kitPaidPaise" FROM "Student" WHERE "schoolId" = ${schoolId}`;
-    paidOf = new Map(paid.map((r) => [r.id, r.kitPaidPaise]));
+    const paid = await prisma.$queryRaw`SELECT "id", "kitPaidPaise", "kitExtraPaise" FROM "Student" WHERE "schoolId" = ${schoolId}`;
+    paidOf = new Map(paid.map((r) => [r.id, r]));
   } catch { /* prices pending */ }
   let reminded = 0;
   for (const s of students) {
     const k = kit.get(s.id) || NO_KIT;
     const issued = k.idCard && k.tie && k.belt;
     const amount = KIT_KEYS.reduce((a, key) => a + (k[key] ? (prices[key] || 0) : 0), 0);
-    const due = Math.max(0, amount - (paidOf.get(s.id) || 0));
+    const due = Math.max(0, amount + (paidOf.get(s.id)?.kitExtraPaise || 0) - (paidOf.get(s.id)?.kitPaidPaise || 0));
     if (issued && due === 0) continue;
     const body = !issued
       ? `Please deposit the kit amount at the school office and collect ${s.fullName}'s school kit (ID Card, Tie, Belt).`
@@ -359,10 +361,22 @@ router.get("/schools/:schoolId/kit/reissues", requireAuth, requireSchool(VIEW), 
   } catch { return res.json({ reissues: [] }); }
 }));
 router.post("/schools/:schoolId/kit/reissues/:id/done", requireAuth, requireSchool(["SCHOOL_ADMIN", "PRINCIPAL", "STAFF"]), asyncRoute(async (req, res) => {
+  const schoolId = req.params.schoolId;
   try {
-    await prisma.$executeRaw`UPDATE "KitReissue" SET "status" = 'DONE' WHERE "id" = ${req.params.id} AND "schoolId" = ${req.params.schoolId}`;
+    const rows = await prisma.$queryRaw`SELECT "studentId", "item", "status" FROM "KitReissue" WHERE "id" = ${req.params.id} AND "schoolId" = ${schoolId}`;
+    const reqRow = rows[0];
+    if (!reqRow) return res.status(404).json({ error: "NOT_FOUND" });
+    if (reqRow.status !== "PENDING") return res.json({ ok: true, alreadyDone: true });
+    await prisma.$executeRaw`UPDATE "KitReissue" SET "status" = 'DONE' WHERE "id" = ${req.params.id} AND "schoolId" = ${schoolId}`;
+    // Phase 104: reissue tabhi charge hoga jab school de de —
+    // item ka price bacche ke kit due me jud jata hai.
+    const priceRows = await prisma.$queryRaw`SELECT "pricePaise" FROM "KitPrice" WHERE "schoolId" = ${schoolId} AND "item" = ${reqRow.item}`;
+    const price = priceRows[0]?.pricePaise || 0;
+    if (price > 0) {
+      await prisma.$executeRaw`UPDATE "Student" SET "kitExtraPaise" = "kitExtraPaise" + ${price}, "updatedAt" = NOW() WHERE "id" = ${reqRow.studentId} AND "schoolId" = ${schoolId}`;
+    }
+    return res.json({ ok: true, chargedPaise: price });
   } catch { return res.status(503).json({ error: "DB_UPDATE_NEEDED" }); }
-  return res.json({ ok: true });
 }));
 
 export default router;

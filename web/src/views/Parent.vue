@@ -56,7 +56,7 @@ const kitPrices = ref({});
 const kitIssuedOf = (reg) => reg?.kit && reg.kit.idCard && reg.kit.tie && reg.kit.belt;
 const kitDueOf = (reg) => {
   if (!reg?.kit) return 0;
-  const amount = KIT_LIST.reduce((a, k) => a + (reg.kit[k.key] ? (kitPrices.value[k.key] || 0) : 0), 0);
+  const amount = KIT_LIST.reduce((a, k) => a + (reg.kit[k.key] ? (kitPrices.value[k.key] || 0) : 0), 0) + (reg.kitExtraPaise || 0);
   return Math.max(0, amount - (reg.kitPaidPaise || 0));
 };
 const reissueMsg = ref({});
@@ -478,7 +478,7 @@ watch(() => route.query.open, (v) => { if (v) scrollToSection(String(v)); });
         <router-link to="/terms" class="underline">Terms of Service</router-link>
         <router-link to="/safety" class="underline">Safety & Security</router-link>
       </p>
-      <p class="text-[11px] text-slate-400 mt-2">Powered by XYZ Technologies</p>
+      <p class="text-[11px] text-slate-400 mt-2">Powered by <b>TheDigitalWork.in</b></p>
     </div>
   </div>
 </template>

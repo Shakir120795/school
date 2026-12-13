@@ -56,7 +56,7 @@ const prices = ref({});
 const priceInputs = ref({});
 const isAdmin = ["SCHOOL_ADMIN", "PRINCIPAL"].includes(session.membership?.role);
 const rs = (paise) => `₹${Math.round((paise || 0) / 100).toLocaleString("en-IN")}`;
-const kitAmount = (s) => (s.kit ? KIT.reduce((a, k) => a + (s.kit[k.key] ? (prices.value[k.key] || 0) : 0), 0) : 0);
+const kitAmount = (s) => (s.kit ? KIT.reduce((a, k) => a + (s.kit[k.key] ? (prices.value[k.key] || 0) : 0), 0) + (s.kitExtraPaise || 0) : 0);
 const kitDue = (s) => Math.max(0, kitAmount(s) - (s.kitPaidPaise || 0));
 const moneyTotals = computed(() => ({
   amount: inClass.value.reduce((a, s) => a + kitAmount(s), 0),
