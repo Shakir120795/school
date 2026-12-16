@@ -69,7 +69,7 @@ export async function sendWebPushToUser(userId, { title, body, url } = {}) {
     where: { userId, platform: WEBPUSH_PLATFORM, isActive: true },
   });
   const payload = JSON.stringify({
-    title: title || "Smart School",
+    title: title || "Smart Campus",
     body: body || "",
     url: url || "/notifications",
   });

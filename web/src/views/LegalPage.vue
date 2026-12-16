@@ -22,9 +22,9 @@ const TITLES = {
   <div class="min-h-dvh bg-slate-50 safe-t safe-b">
     <header class="bg-gradient-to-r from-[#0a2436] to-[#07332a] text-white">
       <div class="max-w-3xl mx-auto px-4 py-5 flex items-center gap-3">
-        <img src="/icons/icon-192.png" alt="Smart School" class="w-11 h-11 rounded-xl shadow" />
+        <img src="/icons/icon-192.png" alt="Smart Campus" class="w-11 h-11 rounded-xl shadow" />
         <div>
-          <div class="font-extrabold text-lg leading-tight">Smart School</div>
+          <div class="font-extrabold text-lg leading-tight">Smart Campus</div>
           <div class="text-xs text-white/60">Attendance & Communication</div>
         </div>
         <router-link v-if="session.accessToken" to="/" class="ml-auto btn !py-2 !px-3 text-sm bg-white/10 text-white hover:bg-white/20">← Back to app</router-link>
@@ -41,12 +41,12 @@ const TITLES = {
 
       <article class="card !p-6 md:!p-8 legal">
         <h1 class="text-2xl font-extrabold mb-1">{{ TITLES[page] }}</h1>
-        <p class="text-xs text-slate-400 mb-6">Last updated: {{ UPDATED }} · For the Smart School app and website (school.thedigitalwork.in)</p>
+        <p class="text-xs text-slate-400 mb-6">Last updated: {{ UPDATED }} · For the Smart Campus app and website (school.thedigitalwork.in)</p>
 
         <!-- ================= PRIVACY POLICY ================= -->
         <template v-if="page === 'privacy'">
           <h2>1. Who we are</h2>
-          <p>Smart School is a school attendance and communication service provided by TheDigitalWork (thedigitalwork.in). Schools use Smart School to record attendance, send notices, and keep parents informed. Your child's school decides what information is entered into the app — we provide the technology and keep it safe.</p>
+          <p>Smart Campus is a school attendance and communication service provided by TheDigitalWork (thedigitalwork.in). Schools use Smart Campus to record attendance, send notices, and keep parents informed. Your child's school decides what information is entered into the app — we provide the technology and keep it safe.</p>
 
           <h2>2. What information we collect</h2>
           <p><b>Student information (entered by the school):</b> name, admission number, class and section, roll number, date of birth, gender, a photo if the school adds one, father's and mother's names, and home address.</p>
@@ -73,10 +73,10 @@ const TITLES = {
           </ul>
 
           <h2>5. Children's privacy</h2>
-          <p>Children do not create accounts on Smart School. A child's information is entered and controlled by their school, with parental consent taken by the school, in line with India's Digital Personal Data Protection (DPDP) Act, 2023. The school decides what information is collected and why; TheDigitalWork only processes it to run the service, under the Data Processing Agreement signed with the school. If you believe any information about your child is wrong, please contact your school office — the school can correct or remove it, and so can we on the school's instruction.</p>
+          <p>Children do not create accounts on Smart Campus. A child's information is entered and controlled by their school, with parental consent taken by the school, in line with India's Digital Personal Data Protection (DPDP) Act, 2023. The school decides what information is collected and why; TheDigitalWork only processes it to run the service, under the Data Processing Agreement signed with the school. If you believe any information about your child is wrong, please contact your school office — the school can correct or remove it, and so can we on the school's instruction.</p>
 
           <h2>6. How long we keep information</h2>
-          <p>Information is kept while your child is enrolled and the school uses Smart School. When a school stops using the service, or asks us to delete its data, we delete the school's data within <b>30 days</b>, except where the law requires us to keep a record. This matches the agreement (MoU and Data Processing Agreement) between the school and TheDigitalWork.</p>
+          <p>Information is kept while your child is enrolled and the school uses Smart Campus. When a school stops using the service, or asks us to delete its data, we delete the school's data within <b>30 days</b>, except where the law requires us to keep a record. This matches the agreement (MoU and Data Processing Agreement) between the school and TheDigitalWork.</p>
 
           <h2>7. Your rights</h2>
           <p>You can ask your school to show you, correct, or delete your or your child's information. You can also contact us through the <b>Support</b> option inside the app, and we will take your request to the school and help resolve it.</p>
@@ -94,7 +94,7 @@ const TITLES = {
         <!-- ================= TERMS OF SERVICE ================= -->
         <template v-else-if="page === 'terms'">
           <h2>1. The service</h2>
-          <p>Smart School is an attendance and communication service for schools, provided by TheDigitalWork (thedigitalwork.in). Schools use it to manage students, attendance, notices, fees records, exams and parent communication. By using Smart School — as a school, teacher, staff member or parent — you agree to these Terms.</p>
+          <p>Smart Campus is an attendance and communication service for schools, provided by TheDigitalWork (thedigitalwork.in). Schools use it to manage students, attendance, notices, fees records, exams and parent communication. By using Smart Campus — as a school, teacher, staff member or parent — you agree to these Terms.</p>
 
           <h2>2. Accounts</h2>
           <ul>
@@ -104,10 +104,10 @@ const TITLES = {
           </ul>
 
           <h2>3. Fees, payments and refunds — please read carefully</h2>
-          <p>Smart School only <b>records and displays</b> fee information that the school creates — fee amounts, invoices and receipts.</p>
+          <p>Smart Campus only <b>records and displays</b> fee information that the school creates — fee amounts, invoices and receipts.</p>
           <ul>
-            <li>All fee amounts are decided by the <b>school</b>, never by Smart School.</li>
-            <li>Any payment you make is made <b>to the school</b> (in cash, or through any payment channel the school itself chooses). Payments are never made to Smart School.</li>
+            <li>All fee amounts are decided by the <b>school</b>, never by Smart Campus.</li>
+            <li>Any payment you make is made <b>to the school</b> (in cash, or through any payment channel the school itself chooses). Payments are never made to Smart Campus.</li>
             <li><b>Refunds, waivers, discounts and payment disputes are the school's sole responsibility.</b> For any refund or payment question, please contact your school office.</li>
             <li>Receipts shown in the app are generated from the school's own records.</li>
             <li>School kit items (ID card, tie, belt and similar) and their prices are also decided by the school. If an item is lost and reissued, the school may charge for the replacement.</li>
@@ -124,13 +124,13 @@ const TITLES = {
           </ul>
 
           <h2>6. Service availability</h2>
-          <p>We work to keep Smart School running smoothly, but we do not promise the service will be available at every moment without interruption. Features may be improved or changed over time.</p>
+          <p>We work to keep Smart Campus running smoothly, but we do not promise the service will be available at every moment without interruption. Features may be improved or changed over time.</p>
 
           <h2>7. Suspension</h2>
           <p>The school, or the platform team for security reasons, may suspend an account that is misused or puts children's information at risk.</p>
 
           <h2>8. Limitation of liability</h2>
-          <p>To the extent permitted by law, Smart School and TheDigitalWork are not responsible for losses arising from incorrect information entered by a school, payments made to a school, or decisions a school takes using its records.</p>
+          <p>To the extent permitted by law, Smart Campus and TheDigitalWork are not responsible for losses arising from incorrect information entered by a school, payments made to a school, or decisions a school takes using its records.</p>
 
           <h2>9. Changes to these Terms</h2>
           <p>If we change these Terms, we will update the date at the top of this page. Continuing to use the service after a change means you accept the updated Terms.</p>
@@ -141,7 +141,7 @@ const TITLES = {
 
         <!-- ================= SAFETY & SECURITY ================= -->
         <template v-else>
-          <p class="lead">Your child's safety is the first job of Smart School. This page explains, in simple words, how we protect your child and your information.</p>
+          <p class="lead">Your child's safety is the first job of Smart Campus. This page explains, in simple words, how we protect your child and your information.</p>
 
           <h2>🛡️ Gate safety — know when your child reaches and leaves</h2>
           <p>Your child carries a school ID card. When the card is scanned at the school gate, the scan is recorded and an alert is sent to the parents in the app. You can see when your child entered and left the school.</p>
@@ -167,7 +167,7 @@ const TITLES = {
           <p>The ID card is tapped on the gate machine and carries only a card number. It does <b>not</b> contain your child's address or any personal detail inside the card. If a card is lost, tell the school office or request a reissue from the parent app — the school cancels the old card and issues a new one, and the old card then stops working.</p>
 
           <h2>🚫 No ads, no selling data</h2>
-          <p>We never sell children's or parents' information, and there is no advertising in Smart School.</p>
+          <p>We never sell children's or parents' information, and there is no advertising in Smart Campus.</p>
 
           <h2>✅ What parents should do</h2>
           <ul>
@@ -181,7 +181,7 @@ const TITLES = {
         </template>
       </article>
 
-      <p class="text-center text-xs text-slate-400 mt-6">Smart School · Attendance & Communication · Provided by TheDigitalWork</p>
+      <p class="text-center text-xs text-slate-400 mt-6">Smart Campus · Attendance & Communication · Provided by TheDigitalWork</p>
     </main>
   </div>
 </template>

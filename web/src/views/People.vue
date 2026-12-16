@@ -18,8 +18,8 @@ const years = ref([]);
 const memberships = ref([]);
 const guardians = ref([]);
 const msg = ref("");
-const schoolName = ref("Smart School");
-const schoolInfo = ref({ name: "Smart School" });
+const schoolName = ref("Smart Campus");
+const schoolInfo = ref({ name: "Smart Campus" });
 
 const emptyStudent = () => ({
   admissionNo: "", fullName: "", classroomId: "", academicYearId: "", rollNo: "", photoUrl: "",

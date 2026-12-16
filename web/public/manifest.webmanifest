@@ -1,6 +1,6 @@
 {
-  "name": "Smart School",
-  "short_name": "Smart School",
+  "name": "Smart Campus",
+  "short_name": "Smart Campus",
   "description": "Student & staff attendance, gate scanning and school-to-parent communication.",
   "id": "/",
   "start_url": "/",

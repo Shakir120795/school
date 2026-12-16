@@ -1,6 +1,6 @@
 {
-  "name": "Smart School Parent",
-  "short_name": "SS Parent",
+  "name": "Smart Campus Parent",
+  "short_name": "SC Parent",
   "description": "Your child's attendance, homework, fees and school updates.",
   "id": "/login/parent",
   "start_url": "/login/parent",

@@ -40,7 +40,7 @@ const waHref = (phone, name) => {
   if (!d) return null;
   if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
   if (d.length === 10) d = "91" + d;
-  const text = `Namaste ${name || ""} ji, Smart School platform ke owner ki taraf se — aapke school ke hisab ke baare me baat karni thi.`;
+  const text = `Namaste ${name || ""} ji, Smart Campus platform ke owner ki taraf se — aapke school ke hisab ke baare me baat karni thi.`;
   return `https://wa.me/${d}?text=${encodeURIComponent(text)}`;
 };
 const openWa = (s) => { const h = waHref(s.adminPhone, s.adminName); if (h) window.open(h, "_blank"); };

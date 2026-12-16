@@ -168,13 +168,13 @@ const waHref = (phone, name, text) => {
   if (!d) return null;
   if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
   if (d.length === 10) d = "91" + d;
-  const msg = text || `Namaste ${name || ""} ji, Smart School platform ke owner ki taraf se — aapke school ke hisab ke baare me baat karni thi.`;
+  const msg = text || `Namaste ${name || ""} ji, Smart Campus platform ke owner ki taraf se — aapke school ke hisab ke baare me baat karni thi.`;
   return `https://wa.me/${d}?text=${encodeURIComponent(msg)}`;
 };
 // Phase 70: har member ke number par WhatsApp link — owner ek
 // click me kisi ko bhi message kar sake (shakir ki ask).
 const memberWa = (m) => waHref(m.phone, m.fullName,
-  `Namaste ${m.fullName || ""} ji, Smart School platform ke owner ki taraf se message hai.`);
+  `Namaste ${m.fullName || ""} ji, Smart Campus platform ke owner ki taraf se message hai.`);
 const adminMember = computed(() => (groups.value.SCHOOL_ADMIN || [])[0] || (groups.value.PRINCIPAL || [])[0] || null);
 const adminPhone = computed(() => listEntry.value?.adminPhone || adminMember.value?.phone || null);
 const adminWa = computed(() => waHref(adminPhone.value, listEntry.value?.adminName));

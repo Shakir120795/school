@@ -265,7 +265,7 @@ function switchSchool(id) {
       <div class="mb-6">
         <img v-if="schoolInfo?.logoUrl" :src="schoolInfo.logoUrl" alt="School logo" class="w-10 h-10 rounded-lg object-contain bg-white mb-2" />
         <span v-else-if="schoolInfo" class="grid place-items-center w-10 h-10 rounded-lg text-white text-sm font-bold mb-2" :style="{ background: tileColor(schoolInfo.name) }">{{ initialsOf(schoolInfo.name) }}</span>
-        <div class="text-lg font-bold">{{ schoolInfo?.name || "Smart School" }}</div>
+        <div class="text-lg font-bold">{{ schoolInfo?.name || "Smart Campus" }}</div>
         <div class="text-xs text-slate-300">Attendance & Communication</div>
         <!-- Phase 47: desktop par bhi school yahi se badalta hai -->
         <template v-if="memberships.length > 1">
@@ -311,7 +311,7 @@ function switchSchool(id) {
           <img v-if="schoolInfo?.logoUrl" :src="schoolInfo.logoUrl" alt="" class="w-8 h-8 rounded-lg object-contain bg-white shrink-0" />
           <span v-else-if="schoolInfo" class="grid place-items-center w-8 h-8 rounded-lg text-white text-[11px] font-bold shrink-0" :style="{ background: tileColor(schoolInfo.name) }">{{ initialsOf(schoolInfo.name) }}</span>
           <span class="min-w-0">
-            <span class="block font-bold leading-tight truncate">{{ schoolInfo?.name || "Smart School" }} <span class="text-white/50 text-xs">{{ schoolMenuOpen ? "▴" : "▾" }}</span></span>
+            <span class="block font-bold leading-tight truncate">{{ schoolInfo?.name || "Smart Campus" }} <span class="text-white/50 text-xs">{{ schoolMenuOpen ? "▴" : "▾" }}</span></span>
             <span class="block text-[11px] text-white/60 leading-tight">{{ role }}<span v-if="role === 'PARENT' && schoolInfoById[session.schoolId]?.childrenCount"> · {{ schoolInfoById[session.schoolId].childrenCount }} child{{ schoolInfoById[session.schoolId].childrenCount === 1 ? "" : "ren" }}</span></span>
           </span>
         </button>
@@ -319,7 +319,7 @@ function switchSchool(id) {
           <img v-if="schoolInfo?.logoUrl" :src="schoolInfo.logoUrl" alt="" class="w-8 h-8 rounded-lg object-contain bg-white" />
           <span v-else-if="schoolInfo" class="grid place-items-center w-8 h-8 rounded-lg text-white text-[11px] font-bold shrink-0" :style="{ background: tileColor(schoolInfo.name) }">{{ initialsOf(schoolInfo.name) }}</span>
           <div class="min-w-0">
-            <div class="font-bold leading-tight truncate">{{ schoolInfo?.name || "Smart School" }}</div>
+            <div class="font-bold leading-tight truncate">{{ schoolInfo?.name || "Smart Campus" }}</div>
             <div class="text-[11px] text-white/60 leading-tight">{{ role }}</div>
           </div>
         </template>
@@ -389,12 +389,12 @@ function switchSchool(id) {
         </select>
       </div>
       <div v-if="(installState === 'available' || installState === 'ios' || installState === 'menu') && !installDismissed" class="mb-4 rounded-2xl border border-brand-100 bg-brand-50 px-4 py-3 flex flex-wrap items-center gap-2">
-        <span class="text-sm">📲 <b>Use Smart School like an app</b> — add it to your home screen and open it without the browser.</span>
+        <span class="text-sm">📲 <b>Use Smart Campus like an app</b> — add it to your home screen and open it without the browser.</span>
         <button v-if="installState === 'available'" class="btn btn-primary !py-1.5 !w-auto ml-auto" @click="doInstall">Install App</button>
         <button v-else class="btn btn-primary !py-1.5 !w-auto ml-auto" @click="iosHelp = !iosHelp">How to install?</button>
         <button class="btn btn-ghost !py-1.5 !w-auto" aria-label="Dismiss" @click="dismissInstall">✕</button>
-        <p v-if="installState === 'ios' && iosHelp" class="w-full text-xs text-slate-600 mt-1">On iPhone/iPad (Safari): tap the <b>Share</b> button → choose <b>“Add to Home Screen”</b> → tap <b>Add</b>. The Smart School icon will appear on your home screen.</p>
-        <p v-if="installState === 'menu' && iosHelp" class="w-full text-xs text-slate-600 mt-1">Open your browser menu (<b>⋮</b>) and tap <b>“Install app”</b> (or <b>“Add to Home screen”</b>). On a computer, you can also click the install icon at the right end of the address bar. The Smart School icon will then open the app directly.</p>
+        <p v-if="installState === 'ios' && iosHelp" class="w-full text-xs text-slate-600 mt-1">On iPhone/iPad (Safari): tap the <b>Share</b> button → choose <b>“Add to Home Screen”</b> → tap <b>Add</b>. The Smart Campus icon will appear on your home screen.</p>
+        <p v-if="installState === 'menu' && iosHelp" class="w-full text-xs text-slate-600 mt-1">Open your browser menu (<b>⋮</b>) and tap <b>“Install app”</b> (or <b>“Add to Home screen”</b>). On a computer, you can also click the install icon at the right end of the address bar. The Smart Campus icon will then open the app directly.</p>
       </div>
       <!-- Phase 44: parent strip — parent ko upar hi apna school
            aur apne bachche (naam + class) dikhte hain. -->

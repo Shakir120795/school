@@ -169,7 +169,7 @@ const pageNote = computed(() => {
     ? "Use the mobile number given to your school. No password needed — we send an OTP."
     : "Use the email & password given by your school office.";
   if (variant === "school") return "For the school office — the admin and office team sign in with the email & password issued for their school.";
-  if (variant === "admin") return "For the platform owner only — this controls every school on Smart School.";
+  if (variant === "admin") return "For the platform owner only — this controls every school on Smart Campus.";
   return "";
 });
 
@@ -347,8 +347,8 @@ function finishLogin(old) {
 <template>
   <div class="min-h-dvh flex flex-col items-center justify-center p-4 bg-gradient-to-b from-[#0a2436] via-[#0b2e3f] to-[#07332a] safe-t safe-b">
     <div class="text-center text-white mb-6">
-      <img src="/icons/icon-192.png" alt="Smart School" class="w-20 h-20 rounded-[22px] mx-auto shadow-2xl mb-3" />
-      <div class="text-3xl font-extrabold tracking-tight">Smart School</div>
+      <img src="/icons/icon-192.png" alt="Smart Campus" class="w-20 h-20 rounded-[22px] mx-auto shadow-2xl mb-3" />
+      <div class="text-3xl font-extrabold tracking-tight">Smart Campus</div>
       <p class="text-sm text-white/60">Attendance & Communication</p>
     </div>
     <div class="card w-full max-w-sm !rounded-[28px] !p-6 shadow-2xl">

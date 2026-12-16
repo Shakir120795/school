@@ -333,7 +333,7 @@ router.post("/platform/schools/:id/payment-alert", asyncRoute(async (req, res) =
   const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) : "";
   const body = [
     `Namaste ${school.name} team,`,
-    `Ye sandesh Smart School platform ke owner ki taraf se hai.`,
+    `Ye sandesh Smart Campus platform ke owner ki taraf se hai.`,
     `Aapke school ka platform hisab: kul ${inr(totalPaise)} (${students} students × ${inr(rate)}/student), ab tak mila ${inr(receivedPaise)}, baaki ${inr(duePaise)}.`,
     duePaise > 0
       ? "Kripya baaki rakam jald bhej dein. Hisab me koi galti lage to owner se baat karein."
@@ -347,7 +347,7 @@ router.post("/platform/schools/:id/payment-alert", asyncRoute(async (req, res) =
       type: "ANNOUNCEMENT",
       audienceType: "INDIVIDUAL_STAFF",
       priority: "HIGH",
-      title: "💰 Smart School — payment reminder",
+      title: "💰 Smart Campus — payment reminder",
       body,
       audienceMeta: { staffMembershipIds: members.map((m) => m.id) },
     },

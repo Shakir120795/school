@@ -1,6 +1,6 @@
 {
-  "name": "Smart School Staff",
-  "short_name": "SS Staff",
+  "name": "Smart Campus Staff",
+  "short_name": "SC Staff",
   "description": "School & teacher app \u2014 attendance, classes and communication.",
   "id": "/login",
   "start_url": "/login",

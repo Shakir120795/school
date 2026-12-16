@@ -1,4 +1,4 @@
-// Smart School service worker: app-shell caching + Web Push.
+// Smart Campus service worker: app-shell caching + Web Push.
 // API calls are always network (attendance data must never be served
 // stale). Structure: [1] app-shell caching below, [2] Web Push handlers
 // at the end of the file (Phase 29 WS9, byte-for-byte — do not edit).
@@ -6,7 +6,7 @@
 // every icon incl. maskable + apple-touch), a complete never-cache
 // API list (incl. /platform and /push/config, missed before), and
 // only successful (ok) responses are ever put in the cache.
-const CACHE = "smart-school-v97";
+const CACHE = "smart-campus-v98";
 const CORE = [
   "/",
   "/manifest.webmanifest",
@@ -74,7 +74,7 @@ self.addEventListener("push", (e) => {
   } catch {
     data = { body: e.data ? e.data.text() : "" };
   }
-  const title = data.title || "Smart School";
+  const title = data.title || "Smart Campus";
   const options = {
     body: data.body || "",
     icon: "/icons/icon-192.png",

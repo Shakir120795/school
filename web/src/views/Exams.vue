@@ -118,7 +118,7 @@ async function loadReport() {
 const msClassId = ref("");
 const msData = ref(null);
 const msBusy = ref(false);
-const schoolInfo = ref({ name: "Smart School" });
+const schoolInfo = ref({ name: "Smart Campus" });
 const NEXT_CLASS = { PG: "Nursery", NURSERY: "LKG", LKG: "UKG", UKG: "1" };
 function nextClassLabel(name) {
   const key = String(name || "").trim().toUpperCase().replace(/^CLASS\s+/, "");
