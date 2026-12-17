@@ -547,35 +547,48 @@ async function saveTeacherCard(t) {
 }
 function printTeacherCards(list) {
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const session = years.value[0]?.name || "";
   const cards = list.map((t) => {
     const subjects = [...new Set((t.classAssignments || []).map((a) => a.subject?.name).filter(Boolean))].join(", ");
-    const classes = [...new Set((t.classAssignments || []).map((a) => className(a.classroomId)))].join(", ");
+    const roleLine = t.designation || (subjects ? `${subjects.toUpperCase()} - TEACHER` : "TEACHER");
     const initials = t.displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     return `<div class="card">
-      <div class="head"><div class="school">${esc(schoolName.value)}</div><div class="tag">TEACHER ID CARD</div></div>
-      <div class="body">
+      <div class="head">
+        <div class="school">${esc(schoolName.value.toUpperCase())}</div>
+        ${schoolInfo.value.address ? `<div class="addr">${esc(schoolInfo.value.address.toUpperCase())}</div>` : ""}
+      </div>
+      <div class="wave"></div>
+      <div class="mid">
         ${t.photoUrl ? `<img class="photo" src="${esc(t.photoUrl)}">` : `<div class="photo initials">${esc(initials)}</div>`}
-        <div class="info">
-          <div class="name">${esc(t.displayName)}</div>
-          ${subjects ? `<div class="row"><span>Subject</span>${esc(subjects)}</div>` : ""}
-          ${classes ? `<div class="row"><span>Classes</span>${esc(classes)}</div>` : ""}
-          ${t.phone ? `<div class="row"><span>Mobile</span>${esc(t.phone)}</div>` : ""}
-          ${t.cardLast4 ? `<div class="row"><span>Card</span>••••${esc(t.cardLast4)}</div>` : ""}
+        <div class="side">
+          ${schoolInfo.value.logoUrl ? `<img class="logo" src="${esc(schoolInfo.value.logoUrl)}">` : ""}
+          ${session ? `<div class="session">SESSION -<br>${esc(session)}</div>` : ""}
         </div>
       </div>
+      <div class="name">${esc(t.displayName.toUpperCase())}</div>
+      <div class="role">${esc(roleLine.toUpperCase())}</div>
+      ${t.phone ? `<div class="mob">Mob.: ${esc(t.phone)}</div>` : ""}
+      <div class="footwave"></div>
     </div>`;
   }).join("");
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Teacher ID Cards — ${esc(schoolName.value)}</title>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>ID Cards — ${esc(schoolName.value)}</title>
   <style>
-    body{font-family:system-ui,sans-serif;margin:16px;display:flex;flex-wrap:wrap;gap:16px}
-    .card{width:340px;height:214px;border:2px solid #0b2e3f;border-radius:16px;overflow:hidden;page-break-inside:avoid}
-    .head{background:#0b2e3f;color:#fff;padding:8px 14px;display:flex;justify-content:space-between;align-items:center}
-    .school{font-weight:800;font-size:15px}.tag{font-size:10px;letter-spacing:2px;opacity:.8}
-    .body{display:flex;gap:14px;padding:14px}
-    .photo{width:84px;height:104px;object-fit:cover;border-radius:10px;background:#e2e8f0}
-    .initials{display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;color:#0b2e3f}
-    .name{font-size:19px;font-weight:800;margin-bottom:6px}
-    .row{font-size:13px;margin:3px 0}.row span{display:inline-block;width:58px;color:#64748b;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+    *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
+    .card{width:204px;height:324px;border:1px solid #999;border-radius:10px;overflow:hidden;position:relative;background:#f4f4f6;page-break-inside:avoid;text-align:center}
+    .head{background:#4a0d0d;color:#fff;padding:10px 8px 14px}
+    .school{font-weight:900;font-size:13px;line-height:1.25;letter-spacing:.2px}
+    .addr{color:#ffd54d;font-size:7.5px;font-weight:700;margin-top:3px;line-height:1.3}
+    .wave{height:10px;background:linear-gradient(to right,#f5820b,#ff9d2e);border-radius:0 0 50% 50%/0 0 100% 100%;margin-top:-6px}
+    .mid{display:flex;justify-content:space-between;align-items:flex-start;padding:10px 14px 0}
+    .photo{width:78px;height:96px;object-fit:cover;border:1px solid #bbb;background:#e2e8f0}
+    .initials{display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#4a0d0d}
+    .side{width:78px}
+    .logo{width:62px;height:62px;object-fit:contain}
+    .session{color:#d61f26;font-weight:800;font-size:10px;margin-top:6px;line-height:1.3}
+    .name{color:#d61f26;font-weight:900;font-size:16px;margin-top:10px;padding:0 6px;line-height:1.2}
+    .role{color:#0a8a4a;font-weight:800;font-size:11px;margin-top:3px;padding:0 6px}
+    .mob{font-weight:800;font-size:12px;margin-top:4px;color:#111}
+    .footwave{position:absolute;left:0;right:0;bottom:0;height:16px;background:linear-gradient(to right,#f5820b,#4a0d0d);border-radius:50% 50% 0 0/100% 100% 0 0}
     @media print{body{margin:0}}
   </style></head><body>${cards}<script>window.onload=()=>window.print()<\/script></body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
