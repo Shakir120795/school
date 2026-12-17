@@ -1,8 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
 import { api, session } from "../api.js";
-import { usePager } from "../composables/usePager.js";
-import Pager from "../components/Pager.vue";
 
 // Teacher class roll-call (Phase 13): mark the class for today.
 // Gate entry times stay visible — a child who scanned in shows their
@@ -57,8 +55,6 @@ const visibleRoster = computed(() => {
     `${row.student.fullName} ${row.student.admissionNo} ${row.student.rollNo || ""}`.toLowerCase().includes(q)
   );
 });
-const rosterPager = usePager(visibleRoster, 25);
-watch([rosterQuery, classroomId], () => rosterPager.reset());
 const counts = computed(() => {
   const c = { PRESENT: 0, LATE: 0, ABSENT: 0, ON_LEAVE: 0, unmarked: 0 };
   for (const row of roster.value) {
@@ -115,7 +111,7 @@ onMounted(loadClasses);
 
     <p v-if="roster.length && !visibleRoster.length" class="card text-sm text-slate-400 mb-2">No students match your search.</p>
     <div class="grid gap-2">
-      <div v-for="row in rosterPager.pageItems.value" :key="row.student.id" class="card !py-3 flex flex-wrap items-center gap-3">
+      <div v-for="row in visibleRoster" :key="row.student.id" class="card !py-3 flex flex-wrap items-center gap-3">
         <img v-if="row.student.photoUrl" :src="row.student.photoUrl" alt="" class="w-10 h-10 rounded-full object-cover" />
         <span v-else class="w-10 h-10 rounded-full bg-brand-50 flex items-center justify-center font-bold text-brand-700">{{ row.student.fullName.slice(0, 1) }}</span>
         <div class="min-w-[140px]">
@@ -134,15 +130,6 @@ onMounted(loadClasses);
       </div>
     </div>
 
-    <Pager
-      v-if="roster.length"
-      :page="rosterPager.page.value"
-      :total-pages="rosterPager.totalPages.value"
-      :from="rosterPager.from.value"
-      :to="rosterPager.to.value"
-      :total="rosterPager.total.value"
-      @update:page="rosterPager.page.value = $event"
-    />
 
     <div v-if="roster.length" class="sticky bottom-20 md:bottom-4 mt-4">
       <button class="btn btn-primary w-full !py-3 shadow-lg" :disabled="saving" @click="save">{{ saving ? "Saving…" : "Save roll-call" }}</button>
