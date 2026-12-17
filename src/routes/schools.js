@@ -1479,6 +1479,11 @@ router.patch(
       await prisma.teacherProfile.update({ where: { id: teacher.id }, data: { photoUrl: req.body.photoUrl } });
       if (req.body.address === undefined && req.body.guardianName === undefined) return res.json({ ok: true, photoUrl: true });
     }
+    if (req.body?.designation !== undefined && await designationReady()) {
+      const desig = typeof req.body.designation === "string" ? req.body.designation.trim() || null : null;
+      await prisma.$executeRaw`UPDATE "TeacherProfile" SET "designation" = ${desig} WHERE "id" = ${teacher.id}`;
+      if (req.body.address === undefined && req.body.guardianName === undefined) return res.json({ ok: true, designation: desig });
+    }
     if (!(await teacherDetailReady())) return res.status(503).json({ error: "DB_UPDATE_NEEDED" });
     const address = typeof req.body?.address === "string" ? req.body.address.trim() || null : null;
     const guardianName = typeof req.body?.guardianName === "string" ? req.body.guardianName.trim() || null : null;

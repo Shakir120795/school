@@ -373,6 +373,11 @@ async function addHelper() {
 }
 const detailEditFor = ref(null);
 const detailDraft = ref({ address: "", guardianName: "" });
+async function saveTeacherDesignation(t) {
+  const r = await api(`/schools/${sid}/teachers/${t.id}/detail`, { method: "PATCH", body: { designation: detailDraft.value.designation || null } });
+  if (r.status === 200) { t.designation = detailDraft.value.designation || null; phoneMsg.value = `Designation saved for ${t.displayName}.`; }
+  else phoneMsg.value = "Designation could not be saved.";
+}
 async function saveTeacherDob(t) {
   const r = await api(`/schools/${sid}/teachers/${t.id}/detail`, { method: "PATCH", body: { dateOfBirth: detailDraft.value.dateOfBirth || null } });
   if (r.status === 200) { t.dateOfBirth = detailDraft.value.dateOfBirth; phoneMsg.value = `Date of birth saved for ${t.displayName}.`; }
@@ -791,6 +796,7 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
         <button v-if="filteredStudents.length" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printStudentCards(filteredStudents)">🖨 Print ID cards ({{ filteredStudents.length }})</button>
         <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="fillFatherNames">👨 Fill father name from guardian</button>
       </div>
+      <datalist id="designation-options"><option value="Teacher" /><option value="Senior Teacher" /><option value="Assistant Teacher" /><option value="Co-ordinator" /><option value="Computer Operator" /><option value="Principal" /><option value="Vice Principal" /><option value="P.T. Teacher" /><option value="Office Staff" /></datalist>
       <div v-if="loading" class="card text-slate-500 animate-pulse mb-4">Loading students…</div>
       <div v-else-if="filteredStudents.length" class="grid sm:grid-cols-2 gap-3">
         <StudentCard v-for="s in stuPager.pageItems.value" :key="s.id" :student="s" :class-label="className(s.classroomId)">
@@ -923,6 +929,11 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
               </select>
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
             </div>
+            <label class="label">🏷 Designation (ID card par dikhega)</label>
+            <div class="flex gap-2">
+              <input v-model="detailDraft.designation" class="input" list="designation-options" placeholder="Teacher" />
+              <button type="button" class="btn btn-primary !py-1.5 shrink-0" @click="saveTeacherDesignation(t)">Save</button>
+            </div>
             <label class="label">🎂 Date of birth</label>
             <div class="flex gap-2">
               <input v-model="detailDraft.dateOfBirth" type="date" class="input" />
@@ -948,7 +959,7 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
           </div>
           <button v-if="canManage && phoneEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="phoneEditFor = t.id; phoneDraft = t.phone || ''; phoneMsg = ''">📱 {{ t.phone ? "Change mobile" : "Add mobile" }}</button>
           <button v-if="canManage && cardEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="cardEditFor = t.id; cardDraft = ''; phoneMsg = ''">🪪 {{ t.cardLast4 ? "Change card" : "Link card" }}</button>
-          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: t.pinLast4 && t.phone ? t.phone : '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: t.pinLast4 && t.phone ? t.phone : '', designation: t.designation || '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="printTeacherCards([t])">🖨 ID card</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove teacher</button>
           <a v-if="teacherWa(t)" :href="teacherWa(t)" target="_blank" rel="noopener" class="btn btn-ghost mt-3 !py-1.5 !text-emerald-600 ml-2">💬 WhatsApp</a>
@@ -995,6 +1006,11 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
               </select>
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
             </div>
+            <label class="label">🏷 Designation (ID card par dikhega)</label>
+            <div class="flex gap-2">
+              <input v-model="detailDraft.designation" class="input" list="designation-options" placeholder="Teacher" />
+              <button type="button" class="btn btn-primary !py-1.5 shrink-0" @click="saveTeacherDesignation(t)">Save</button>
+            </div>
             <label class="label">🎂 Date of birth</label>
             <div class="flex gap-2">
               <input v-model="detailDraft.dateOfBirth" type="date" class="input" />
@@ -1007,7 +1023,7 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
               <button type="button" class="btn btn-ghost !py-1.5" @click="detailEditFor = null">Cancel</button>
             </div>
           </div>
-          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: t.pinLast4 && t.phone ? t.phone : '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: t.pinLast4 && t.phone ? t.phone : '', designation: t.designation || '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove</button>
         </div>
       </div>
