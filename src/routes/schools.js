@@ -1580,6 +1580,12 @@ router.post(
   asyncRoute(async (req, res) => {
     const missing = requireFields(req.body, ["teacherId", "classroomId", "academicYearId", "effectiveFrom"]);
     if (missing) return res.status(400).json({ error: "MISSING_FIELDS", missing });
+    // Phase 134: ek teacher ek hi class ka incharge — purani
+    // assignment band karke nayi lagti hai (edit se badal sakte hain).
+    await prisma.classInchargeAssignment.updateMany({
+      where: { schoolId: req.params.schoolId, teacherId: req.body.teacherId, effectiveTo: null },
+      data: { effectiveTo: new Date() },
+    });
     const assignment = await prisma.classInchargeAssignment.create({
       data: {
         schoolId: req.params.schoolId,

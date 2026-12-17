@@ -252,6 +252,24 @@ router.post("/schools/:schoolId/teachers/import", requireAuth, requireSchool(MAN
       }
       const membership = await prisma.schoolMembership.create({ data: { schoolId, userId: user.id, role } });
       const teacher = await prisma.teacherProfile.create({ data: { schoolId, membershipId: membership.id, displayName: name, isVisibleToParents: role === "TEACHER" } });
+      // Phase 134: CSV me incharge column (jaise 7-A) ho to class
+      // incharge apne aap assign — ek-ek karke nahi karna padega.
+      const inchargeRaw = pick(raw, ["incharge", "inchargeOf", "classIncharge", "inchargeClass"]) || pickLoose(raw, ["incharge"]);
+      if (inchargeRaw && role === "TEACHER") {
+        const want = String(inchargeRaw).trim().toLowerCase().replace(/^class\s*/, "");
+        const rooms = await prisma.classroom.findMany({ where: { schoolId }, select: { id: true, name: true, section: true, academicYearId: true } });
+        const room = rooms.find((r) => `${r.name}-${r.section}`.toLowerCase() === want)
+          || rooms.find((r) => String(r.name).toLowerCase() === want)
+          || rooms.find((r) => `${r.name} ${r.section}`.toLowerCase() === want);
+        if (room) {
+          await prisma.classInchargeAssignment.updateMany({
+            where: { schoolId, teacherId: teacher.id, effectiveTo: null }, data: { effectiveTo: new Date() },
+          });
+          await prisma.classInchargeAssignment.create({
+            data: { schoolId, teacherId: teacher.id, classroomId: room.id, academicYearId: room.academicYearId, effectiveFrom: new Date() },
+          });
+        }
+      }
       const designation = pick(raw, ["designation"]) || pickLoose(raw, ["designation"]) || (role === "STAFF" ? "Staff" : null);
       if (desigReady && designation) {
         await prisma.$executeRaw`UPDATE "TeacherProfile" SET "designation" = ${designation} WHERE "id" = ${teacher.id}`;

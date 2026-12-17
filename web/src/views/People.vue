@@ -358,6 +358,18 @@ async function addHelper() {
 }
 const detailEditFor = ref(null);
 const detailDraft = ref({ address: "", guardianName: "" });
+async function saveDetailPin(t) {
+  const r = await api(`/schools/${sid}/staff-device-pin`, { method: "POST", body: { teacherProfileId: t.id, pin: detailDraft.value.pin } });
+  if (r.status === 201 || r.status === 200) {
+    phoneMsg.value = `Fingerprint PIN set for ${t.displayName}. Enrol on the gate machine under the same PIN.`;
+    detailDraft.value.pin = ""; load();
+  } else phoneMsg.value = friendlyError(r.json?.error) || "PIN could not be set — use 8-10 digits, not used by anyone else.";
+}
+async function saveDetailIncharge(t) {
+  const r = await api(`/schools/${sid}/class-incharge`, { method: "POST", body: { teacherId: t.id, classroomId: detailDraft.value.inchargeClassId, academicYearId: years.value[0]?.id, effectiveFrom: new Date().toISOString().slice(0, 10) } });
+  if (r.status === 201) { phoneMsg.value = `${t.displayName} is now class incharge.`; load(); }
+  else phoneMsg.value = "Incharge could not be saved.";
+}
 async function saveDetail(t) {
   const r = await api(`/schools/${sid}/teachers/${t.id}/detail`, { method: "PATCH", body: { ...detailDraft.value } });
   if (r.status === 200) {
@@ -420,7 +432,7 @@ async function saveFpPin() {
       ? "This PIN is already set for this teacher."
       : `Fingerprint PIN ••••${r.json.card.uidLast4} set. Enrol this teacher's fingerprint on the gate machine under the same PIN — entry will be marked automatically.`;
     fpPin.value = "";
-    loadFpCards();
+    loadFpCards(); load();
   } else {
     fpMsg.value = friendlyError(r.json?.error) || `Could not set the PIN (${r.json?.error || r.status}). Use 8-10 digits, not used by anyone else.`;
   }
@@ -787,6 +799,19 @@ function printTeacherCards(list) {
             <span v-if="t.address" class="block">🏠 {{ t.address }}</span>
           </div>
           <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
+            <label class="label">👆 Fingerprint PIN (gate machine)</label>
+            <div class="flex gap-2">
+              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — new PIN likho badalne ke liye' : 'PIN (8-10 digits)'" />
+              <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.pin" @click="saveDetailPin(t)">Set PIN</button>
+            </div>
+            <label class="label">🏫 Class incharge</label>
+            <div class="flex gap-2">
+              <select v-model="detailDraft.inchargeClassId" class="input">
+                <option value="">— No class —</option>
+                <option v-for="c in classrooms" :key="c.id" :value="c.id">{{ c.name }}-{{ c.section }}</option>
+              </select>
+              <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
+            </div>
             <input v-model="detailDraft.guardianName" class="input" placeholder="Father / Husband name" />
             <input v-model="detailDraft.address" class="input" placeholder="Address" />
             <div class="flex gap-2">
@@ -807,7 +832,7 @@ function printTeacherCards(list) {
           </div>
           <button v-if="canManage && phoneEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="phoneEditFor = t.id; phoneDraft = t.phone || ''; phoneMsg = ''">📱 {{ t.phone ? "Change mobile" : "Add mobile" }}</button>
           <button v-if="canManage && cardEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="cardEditFor = t.id; cardDraft = ''; phoneMsg = ''">🪪 {{ t.cardLast4 ? "Change card" : "Link card" }}</button>
-          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '' }">✏️ Detail</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="printTeacherCards([t])">🖨 ID card</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove teacher</button>
           <a v-if="teacherWa(t)" :href="teacherWa(t)" target="_blank" rel="noopener" class="btn btn-ghost mt-3 !py-1.5 !text-emerald-600 ml-2">💬 WhatsApp</a>
@@ -839,6 +864,19 @@ function printTeacherCards(list) {
             <span v-if="t.cardLast4">🪪 Card ••••{{ t.cardLast4 }}</span>
           </div>
           <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
+            <label class="label">👆 Fingerprint PIN (gate machine)</label>
+            <div class="flex gap-2">
+              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — new PIN likho badalne ke liye' : 'PIN (8-10 digits)'" />
+              <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.pin" @click="saveDetailPin(t)">Set PIN</button>
+            </div>
+            <label class="label">🏫 Class incharge</label>
+            <div class="flex gap-2">
+              <select v-model="detailDraft.inchargeClassId" class="input">
+                <option value="">— No class —</option>
+                <option v-for="c in classrooms" :key="c.id" :value="c.id">{{ c.name }}-{{ c.section }}</option>
+              </select>
+              <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
+            </div>
             <input v-model="detailDraft.guardianName" class="input" placeholder="Father / Husband name" />
             <input v-model="detailDraft.address" class="input" placeholder="Address" />
             <div class="flex gap-2">
@@ -846,7 +884,7 @@ function printTeacherCards(list) {
               <button type="button" class="btn btn-ghost !py-1.5" @click="detailEditFor = null">Cancel</button>
             </div>
           </div>
-          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '' }">✏️ Detail</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove</button>
         </div>
       </div>
@@ -871,6 +909,12 @@ function printTeacherCards(list) {
           </div>
         </div>
         <p v-else-if="fpTeacherId" class="text-sm text-slate-400 mt-2">No fingerprint PIN set for this teacher yet.</p>
+        <div class="mt-3 pt-3 border-t border-slate-100">
+          <div class="text-sm font-semibold mb-2">Sab teachers ka PIN status — {{ teachers.filter(x => x.pinLast4).length }} set, {{ teachers.filter(x => !x.pinLast4).length }} baki</div>
+          <div class="flex flex-wrap gap-1.5">
+            <span v-for="t in teachers" :key="t.id" class="text-xs px-2 py-1 rounded-full" :class="t.pinLast4 ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'">{{ t.displayName }} {{ t.pinLast4 ? '👆 ••••' + t.pinLast4 : '— PIN nahi' }}</span>
+          </div>
+        </div>
       </div>
 
       <!-- Phase 67: Staff & Parents ki logins — remove yahi se -->
