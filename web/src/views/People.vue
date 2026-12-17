@@ -590,7 +590,7 @@ function printTeacherCards(list) {
           ${session ? `<div class="session">SESSION -<br>${esc(session)}</div>` : ""}
         </div>
       </div>
-      <div class="name">${esc(t.displayName.toUpperCase())}</div>
+      <div class="name" style="font-size:${t.displayName.length > 16 ? 15 : t.displayName.length > 12 ? 17 : 19}px">${esc(t.displayName.toUpperCase())}</div>
       <div class="role">${esc(roleLine.toUpperCase())}</div>
       ${t.phone ? `<div class="mob">Mob.: ${esc(t.phone)}</div>` : ""}
       <div class="footwave"></div>
@@ -641,7 +641,7 @@ function printStudentCards(list) {
     return `<div class="card">
       ${session ? `<div class="session">Session -${esc(session)}</div>` : ""}
       ${s.photoUrl ? `<img class="photo" src="${esc(s.photoUrl)}">` : `<div class="photo initials">${esc(initials)}</div>`}
-      <div class="nameband">${esc(s.fullName.toUpperCase())}</div>
+      <div class="nameband" style="font-size:${s.fullName.length > 18 ? 14 : s.fullName.length > 14 ? 16 : 17.5}px">${esc(s.fullName.toUpperCase())}</div>
       <div class="cls">${esc(roman(className(s.classroomId)))}</div>
       <div class="flabel">Father's / Name & Address</div>
       ${father ? `<div class="father">MR. ${esc(father.replace(/^mr\.?\s*/i, "").toUpperCase())}</div>` : ""}
