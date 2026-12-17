@@ -6,6 +6,11 @@ export function parseCsv(text) {
   let cell = "";
   let quoted = false;
   const src = String(text || "").replace(/^\uFEFF/, "");
+  // Phase 126: Excel kabhi ; ya tab se file banata hai — pehli
+  // line dekh kar delimiter khud pehchano.
+  const firstLine = src.split(/\r?\n/)[0] || "";
+  const delim = [";", "\t", ","].sort((a, b) =>
+    firstLine.split(b).length - firstLine.split(a).length)[0];
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (quoted) {
@@ -14,7 +19,7 @@ export function parseCsv(text) {
       } else cell += ch;
     } else if (ch === '"') {
       quoted = true;
-    } else if (ch === ",") {
+    } else if (ch === delim) {
       row.push(cell); cell = "";
     } else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && src[i + 1] === "\n") i++;

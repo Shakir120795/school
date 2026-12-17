@@ -32,6 +32,17 @@ function pick(row, names) {
   return undefined;
 }
 
+// Phase 126: school ki apni CSV me header kuch bhi ho sakta hai —
+// "Mobile Number", "Contact No.", "WhatsApp" — shabd dekh kar
+// column pehchano, exact naam par mat atko.
+function pickLoose(row, words) {
+  for (const k of Object.keys(row)) {
+    const key = k.toLowerCase().replace(/[^a-z]/g, "");
+    if (words.some((w) => key.includes(w)) && row[k] !== "") return row[k];
+  }
+  return undefined;
+}
+
 router.post("/schools/:schoolId/import/students", requireAuth, requireSchool(MANAGERS), asyncRoute(async (req, res) => {
   const schoolId = req.params.schoolId;
   const csvText = req.body?.csv;
@@ -196,12 +207,20 @@ router.post("/schools/:schoolId/teachers/import", requireAuth, requireSchool(MAN
   let rowNo = 1;
   for (const raw of rows) {
     rowNo++;
-    const name = pick(raw, ["name", "fullName", "teacherName"]);
-    const roleRaw = String(pick(raw, ["role", "type"]) || "teacher").trim().toLowerCase();
+    const name = pick(raw, ["name", "fullName", "teacherName"]) || pickLoose(raw, ["name"]);
+    const roleRaw = String(pick(raw, ["role", "type"]) || pickLoose(raw, ["role", "designation", "post"]) || "teacher").trim().toLowerCase();
     const role = roleRaw.startsWith("staff") ? "STAFF" : "TEACHER";
-    const phoneDigits = String(pick(raw, ["phone", "mobile"]) || "").replace(/\D/g, "").slice(-10);
-    const address = pick(raw, ["address"]) || null;
-    const guardianName = pick(raw, ["guardianName", "fatherName", "husbandName", "fatherHusbandName"]) || null;
+    let phoneDigits = String(pick(raw, ["phone", "mobile"]) || pickLoose(raw, ["phone", "mobile", "contact", "whatsapp", "number"]) || "").replace(/\D/g, "").slice(-10);
+    if (phoneDigits.length !== 10) {
+      // Aakhri raasta: row ke kisi bhi cell me 10-digit number hai
+      // to wahi mobile hai.
+      for (const v of Object.values(raw)) {
+        const d = String(v).replace(/\D/g, "").slice(-10);
+        if (d.length === 10 && /^[6-9]/.test(d)) { phoneDigits = d; break; }
+      }
+    }
+    const address = pick(raw, ["address"]) || pickLoose(raw, ["address"]) || null;
+    const guardianName = pick(raw, ["guardianName", "fatherName", "husbandName", "fatherHusbandName"]) || pickLoose(raw, ["father", "husband", "guardian"]) || null;
     const fail = (error) => results.push({ row: rowNo, name: name || null, role, ok: false, error });
     if (!name) { fail("MISSING_NAME"); continue; }
     if (role === "TEACHER" && phoneDigits.length !== 10) { fail("MISSING_PHONE"); continue; }
