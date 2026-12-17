@@ -595,6 +595,56 @@ function printTeacherCards(list) {
   window.open(url, "_blank");
 }
 
+function printStudentCards(list) {
+  const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const session = years.value[0]?.name || "";
+  const roman = (cls) => {
+    const m = String(cls || "").match(/^(\d+)/);
+    if (!m) return String(cls || "").split("-")[0].toUpperCase();
+    const r = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+    return r[Number(m[1])] || m[1];
+  };
+  const dob = (d) => d ? new Date(d).toLocaleDateString("en-GB").replace(/\//g, ".") : "";
+  const cards = list.map((s) => {
+    const father = s.fatherName || s.guardian?.name || "";
+    const initials = s.fullName.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    return `<div class="card">
+      ${session ? `<div class="session">Session -${esc(session)}</div>` : ""}
+      ${s.photoUrl ? `<img class="photo" src="${esc(s.photoUrl)}">` : `<div class="photo initials">${esc(initials)}</div>`}
+      <div class="nameband">${esc(s.fullName.toUpperCase())}</div>
+      <div class="cls">${esc(roman(className(s.classroomId)))}</div>
+      <div class="flabel">Father's / Name & Address</div>
+      ${father ? `<div class="father">MR. ${esc(father.replace(/^mr\.?\s*/i, "").toUpperCase())}</div>` : ""}
+      ${s.address ? `<div class="addr">${esc(s.address.toUpperCase())}</div>` : ""}
+      <div class="bottom">
+        <div>${s.dateOfBirth ? `<div class="dob">D.O.B.: ${esc(dob(s.dateOfBirth))}</div>` : ""}${s.guardian?.phone ? `<div class="mob">Mob.: ${esc(s.guardian.phone)}</div>` : ""}</div>
+        <div class="sign"><div class="sig">Principal</div><div>Principal Sign.</div></div>
+      </div>
+    </div>`;
+  }).join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Student ID Cards — ${esc(schoolName.value)}</title>
+  <style>
+    *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
+    .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;position:relative;padding-top:14px}
+    .session{color:#e600c8;font-weight:800;font-size:11px}
+    .photo{width:82px;height:102px;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
+    .initials{display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#0000cc}
+    .nameband{background:#0000e6;color:#fff;font-weight:900;font-size:15px;padding:4px 4px;margin-top:12px;line-height:1.2}
+    .cls{color:#e600c8;font-weight:900;font-size:15px;margin-top:5px}
+    .flabel{color:#00b8c9;font-size:8.5px;font-weight:700}
+    .father{color:#0000cc;font-weight:900;font-size:11.5px;margin-top:2px;padding:0 5px;line-height:1.25}
+    .addr{font-size:11px;margin-top:1px;padding:0 5px;line-height:1.25}
+    .bottom{position:absolute;left:10px;right:10px;bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;text-align:left}
+    .dob{color:#d61f26;font-weight:800;font-size:9.5px}
+    .mob{color:#0000cc;font-weight:900;font-size:11.5px}
+    .sign{text-align:center;color:#d61f26;font-size:8px}
+    .sig{font-family:cursive;color:#0a8a4a;font-size:13px}
+    @media print{body{margin:0}}
+  </style></head><body>${cards}<script>window.onload=()=>window.print()<\/script></body></html>`;
+  const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  window.open(url, "_blank");
+}
+
 // Phase 38: alag Guardians tab khatam — child aur parents EK hi
 // view me hain. Har student card par uske father/mother/guardian
 // ka naam + mobile pehle se dikhta hai, aur students search
@@ -702,6 +752,7 @@ function printTeacherCards(list) {
           <option value="photo">Photo missing</option>
         </select>
         <span v-if="stuMissing" class="text-sm font-semibold text-slate-600">{{ filteredStudents.length }} student(s)</span>
+        <button v-if="filteredStudents.length" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printStudentCards(filteredStudents)">🖨 Print ID cards ({{ filteredStudents.length }})</button>
       </div>
       <div v-if="loading" class="card text-slate-500 animate-pulse mb-4">Loading students…</div>
       <div v-else-if="filteredStudents.length" class="grid sm:grid-cols-2 gap-3">
@@ -709,6 +760,7 @@ function printTeacherCards(list) {
           <template #actions>
             <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="startEdit(s)">Edit details</button>
             <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printAdmissionForm(schoolInfo, s, className(s.classroomId))">🖨 Admission form</button>
+            <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printStudentCards([s])">🪪 ID card</button>
             <button v-if="canManage && s.status === 'ACTIVE'" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="openTc(s)">🎓 Issue TC</button>
             <button v-if="canManage && s.status === 'LEFT'" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="undoTc(s)">↩ Cancel TC</button>
             <button v-if="canManage" type="button" class="btn btn-ghost !py-1.5 text-xs !text-rose-600" @click="removeStudentRow(s)">Remove</button>
