@@ -444,6 +444,29 @@ async function linkNfc() {
     nfcMsg.value = friendlyError(r.json?.error) || `Could not link the card (${r.json?.error || r.status}).`;
   }
 }
+// Phase 154: bulk RFID linking — class chuno, har bacche ke saamne
+// card number likho, ek Save me sab link.
+const showBulkCards = ref(false);
+const bulkCards = ref({});
+const bulkBusy = ref(false);
+const bulkResult = ref("");
+async function saveBulkCards() {
+  const entries = Object.entries(bulkCards.value).filter(([, v]) => String(v || "").trim());
+  if (!entries.length) { bulkResult.value = "Type at least one card number first."; return; }
+  bulkBusy.value = true;
+  let ok = 0; const failed = [];
+  for (const [studentId, uid] of entries) {
+    const r = await api(`/schools/${sid}/nfc-cards`, { method: "POST", body: { studentId, uid: String(uid).trim() } });
+    if (r.status === 201 || r.status === 200) { ok++; delete bulkCards.value[studentId]; }
+    else {
+      const st = students.value.find((x) => x.id === studentId);
+      failed.push(`${st?.fullName || studentId}: ${friendlyError(r.json?.error) || r.json?.error || r.status}`);
+    }
+  }
+  bulkBusy.value = false;
+  bulkResult.value = `${ok} card(s) linked.` + (failed.length ? ` Failed — ${failed.join("; ")}` : "");
+  load();
+}
 const fpTeacherId = ref("");
 const fpPin = ref("");
 const fpCards = ref([]);
@@ -795,6 +818,27 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
         <span v-if="stuMissing" class="text-sm font-semibold text-slate-600">{{ filteredStudents.length }} student(s)</span>
         <button v-if="filteredStudents.length" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printStudentCards(filteredStudents)">🖨 Print ID cards ({{ filteredStudents.length }})</button>
         <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="fillFatherNames">👨 Fill father name from guardian</button>
+        <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="showBulkCards = !showBulkCards">🪪 Link RFID cards (bulk)</button>
+      </div>
+      <div v-if="showBulkCards" class="card mb-4">
+        <div class="font-semibold text-sm mb-1">🪪 Link RFID cards — one class at a time</div>
+        <p class="text-sm text-slate-500 mb-3">Pick a class above, type each student's card number in the list, then press Save all. Students whose card is already linked show it here — type a new number only to replace it.</p>
+        <div class="max-h-[480px] overflow-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-50 sticky top-0"><tr><th class="text-left px-3 py-2">Student</th><th class="text-left px-3 py-2">Class</th><th class="text-left px-3 py-2">Card number</th></tr></thead>
+            <tbody>
+              <tr v-for="s in filteredStudents" :key="s.id" class="border-t border-slate-100">
+                <td class="px-3 py-1.5 font-medium">{{ s.fullName }} <span class="text-slate-400">({{ s.admissionNo }})</span></td>
+                <td class="px-3 py-1.5">{{ className(s.classroomId) }}</td>
+                <td class="px-3 py-1.5"><input v-model="bulkCards[s.id]" class="input !py-1.5" inputmode="numeric" :placeholder="s.cardLast4 ? 'Linked ••••' + s.cardLast4 : 'Type card number'" /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="flex items-center gap-3 mt-3">
+          <button type="button" class="btn btn-primary" :disabled="bulkBusy" @click="saveBulkCards">{{ bulkBusy ? "Saving…" : "Save all cards" }}</button>
+          <span v-if="bulkResult" class="text-sm">{{ bulkResult }}</span>
+        </div>
       </div>
       <datalist id="designation-options"><option value="Teacher" /><option value="Senior Teacher" /><option value="Assistant Teacher" /><option value="Co-ordinator" /><option value="Computer Operator" /><option value="Principal" /><option value="Vice Principal" /><option value="P.T. Teacher" /><option value="Office Staff" /></datalist>
       <div v-if="loading" class="card text-slate-500 animate-pulse mb-4">Loading students…</div>
