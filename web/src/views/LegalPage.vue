@@ -22,7 +22,7 @@ const TITLES = {
   <div class="min-h-dvh bg-slate-50 safe-t safe-b">
     <header class="bg-gradient-to-r from-[#0a2436] to-[#07332a] text-white">
       <div class="max-w-3xl mx-auto px-4 py-5 flex items-center gap-3">
-        <img src="/icons/icon-192.png" alt="Smart Campus" class="w-11 h-11 rounded-xl shadow" />
+        <img src="/icons/icon-192.png?v=3" alt="Smart Campus" class="w-11 h-11 rounded-xl shadow" />
         <div>
           <div class="font-extrabold text-lg leading-tight">Smart Campus</div>
           <div class="text-xs text-white/60">Attendance & Communication</div>

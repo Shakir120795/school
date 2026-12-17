@@ -347,7 +347,7 @@ function finishLogin(old) {
 <template>
   <div class="min-h-dvh flex flex-col items-center justify-center p-4 bg-white safe-t safe-b">
     <div class="text-center text-white mb-6">
-      <img src="/icons/icon-192.png" alt="Smart Campus" class="w-28 h-28 rounded-[26px] mx-auto shadow-2xl mb-3" />
+      <img src="/icons/icon-192.png?v=3" alt="Smart Campus" class="w-28 h-28 rounded-[26px] mx-auto shadow-2xl mb-3" />
       <div class="text-4xl font-extrabold tracking-tight"><span class="text-emerald-500">Smart</span> <span class="text-[#07332a]">Campus</span></div>
       <p class="text-xs font-semibold uppercase tracking-[0.28em] text-slate-500 mt-1">Attendance & Communication</p>
     </div>
