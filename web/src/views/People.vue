@@ -658,16 +658,16 @@ function printStudentCards(list) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Student ID Cards — ${esc(schoolName.value)}</title>
   <style>
     *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
-    .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;display:flex;flex-direction:column;padding-top:44px}
+    .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;display:flex;flex-direction:column;padding-top:34px}
     .session{color:#e600c8;font-weight:800;font-size:11px;flex-shrink:0}
-    .photo{width:88px;height:108px;flex-shrink:0;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
+    .photo{width:84px;height:100px;flex-shrink:0;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
     .initials{display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#0000cc}
     .nameband{background:#0000e6;color:#fff;font-weight:900;font-size:17.5px;padding:6px 4px;margin-top:10px;overflow:hidden;line-height:1.35;flex-shrink:0}
     .cls{color:#e600c8;font-weight:900;font-size:17px;margin-top:5px;flex-shrink:0;line-height:1.3}
     .flabel{color:#00b8c9;font-size:8.5px;font-weight:700}
     .father{color:#0000cc;font-weight:900;font-size:13px;margin-top:2px;padding:0 5px;line-height:1.25}
     .addr{font-size:12.5px;margin-top:1px;padding:0 5px;line-height:1.25}
-    .bottom{margin-top:auto;padding:6px 10px 10px;display:flex;justify-content:space-between;align-items:flex-end;text-align:left}
+    .bottom{margin-top:auto;padding:4px 10px 8px;flex-shrink:0;display:flex;justify-content:space-between;align-items:flex-end;text-align:left}
     .dob{color:#d61f26;font-weight:800;font-size:9.5px}
     .mob{color:#0000cc;font-weight:900;font-size:11.5px}
     .sign{text-align:center;color:#d61f26;font-size:8px}
