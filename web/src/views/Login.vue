@@ -348,8 +348,8 @@ function finishLogin(old) {
   <div class="min-h-dvh flex flex-col items-center justify-center p-4 bg-gradient-to-b from-[#0a2436] via-[#0b2e3f] to-[#07332a] safe-t safe-b">
     <div class="text-center text-white mb-6">
       <img src="/icons/icon-192.png" alt="Smart Campus" class="w-28 h-28 rounded-[26px] mx-auto shadow-2xl mb-3" />
-      <div class="text-3xl font-extrabold tracking-tight">Smart Campus</div>
-      <p class="text-sm text-white/60">Attendance & Communication</p>
+      <div class="text-4xl font-extrabold tracking-tight"><span class="text-emerald-400">Smart</span> <span class="text-white">Campus</span></div>
+      <p class="text-xs font-semibold uppercase tracking-[0.28em] text-white/70 mt-1">Attendance & Communication</p>
     </div>
     <div class="card w-full max-w-sm !rounded-[28px] !p-6 shadow-2xl">
       <!-- CHOOSER (plain /login): three doors, no form. The admin
