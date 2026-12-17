@@ -345,13 +345,13 @@ function finishLogin(old) {
 </script>
 
 <template>
-  <div class="min-h-dvh flex flex-col items-center justify-center p-4 bg-gradient-to-b from-[#0a2436] via-[#0b2e3f] to-[#07332a] safe-t safe-b">
+  <div class="min-h-dvh flex flex-col items-center justify-center p-4 bg-white safe-t safe-b">
     <div class="text-center text-white mb-6">
       <img src="/icons/icon-192.png" alt="Smart Campus" class="w-28 h-28 rounded-[26px] mx-auto shadow-2xl mb-3" />
-      <div class="text-4xl font-extrabold tracking-tight"><span class="text-emerald-400">Smart</span> <span class="text-white">Campus</span></div>
-      <p class="text-xs font-semibold uppercase tracking-[0.28em] text-white/70 mt-1">Attendance & Communication</p>
+      <div class="text-4xl font-extrabold tracking-tight"><span class="text-emerald-500">Smart</span> <span class="text-[#07332a]">Campus</span></div>
+      <p class="text-xs font-semibold uppercase tracking-[0.28em] text-slate-500 mt-1">Attendance & Communication</p>
     </div>
-    <div class="card w-full max-w-sm !rounded-[28px] !p-6 shadow-2xl">
+    <div class="card login-card w-full max-w-sm !rounded-[28px] !p-6 shadow-2xl">
       <!-- CHOOSER (plain /login): three doors, no form. The admin
            door is unlisted on purpose — /login/admin is the owner's
            private direct link only. -->
@@ -475,14 +475,31 @@ function finishLogin(old) {
         </select>
       </div>
     </div>
-    <button v-if="installState === 'available' || installState === 'menu'" type="button" class="btn mt-5 !w-auto px-5 !py-2.5 bg-white/10 text-white hover:bg-white/20" @click="doInstall">📲 Install App</button>
-    <p v-if="installState === 'menu' && installHelp" class="text-xs text-white/70 mt-2 text-center max-w-xs">Open your browser menu (<b>⋮</b>) → tap <b>“Install app”</b> (or <b>“Add to Home screen”</b>). On a computer, click the install icon in the address bar.</p>
-    <p v-else-if="installState === 'ios'" class="text-xs text-white/70 mt-5 text-center max-w-xs">📲 <b>Install the app:</b> tap the <b>Share</b> button → <b>“Add to Home Screen”</b> → <b>Add</b></p>
-    <p v-if="variant === 'parent'" class="text-xs text-white/60 mt-5 flex flex-wrap justify-center gap-x-3 gap-y-1">
+    <button v-if="installState === 'available' || installState === 'menu'" type="button" class="btn mt-5 !w-auto px-5 !py-2.5 bg-emerald-600 text-white hover:bg-emerald-700" @click="doInstall">📲 Install App</button>
+    <p v-if="installState === 'menu' && installHelp" class="text-xs text-slate-500 mt-2 text-center max-w-xs">Open your browser menu (<b>⋮</b>) → tap <b>“Install app”</b> (or <b>“Add to Home screen”</b>). On a computer, click the install icon in the address bar.</p>
+    <p v-else-if="installState === 'ios'" class="text-xs text-slate-500 mt-5 text-center max-w-xs">📲 <b>Install the app:</b> tap the <b>Share</b> button → <b>“Add to Home Screen”</b> → <b>Add</b></p>
+    <p v-if="variant === 'parent'" class="text-xs text-slate-500 mt-5 flex flex-wrap justify-center gap-x-3 gap-y-1">
       <router-link to="/privacy" class="underline">Privacy Policy</router-link>
       <router-link to="/terms" class="underline">Terms of Service</router-link>
       <router-link to="/safety" class="underline">Safety & Security</router-link>
     </p>
-    <p v-if="installState === 'hidden'" class="text-[11px] text-white/40 mt-2">Install: browser menu → “Add to Home screen”</p>
+    <p v-if="installState === 'hidden'" class="text-[11px] text-slate-400 mt-2">Install: browser menu → “Add to Home screen”</p>
   </div>
 </template>
+
+<style scoped>
+/* Phase 132: reverse colours — white page, dark login card. */
+.login-card {
+  background: linear-gradient(to bottom, #0a2436, #0b2e3f, #07332a) !important;
+  color: #fff;
+  border: none;
+}
+.login-card .text-slate-500, .login-card .text-slate-400 { color: rgba(255,255,255,.65) !important; }
+.login-card .border-slate-200, .login-card .border-slate-100 { border-color: rgba(255,255,255,.18) !important; }
+.login-card a.rounded-2xl { background: rgba(255,255,255,.06); }
+.login-card a.rounded-2xl:hover { background: rgba(255,255,255,.12) !important; }
+.login-card .label { color: rgba(255,255,255,.75); }
+.login-card .input { background: rgba(255,255,255,.96); color: #0f172a; }
+.login-card .text-brand-700 { color: #6ee7b7 !important; }
+.login-card .text-red-600 { color: #fca5a5 !important; }
+</style>
