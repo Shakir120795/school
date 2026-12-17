@@ -222,7 +222,7 @@ const impCsv = ref("");
 const impBusy = ref(false);
 const impResult = ref(null);
 const impErr = ref("");
-const TEACHER_TEMPLATE = "name,phone\nPriya Nair,9811100033\nKabir Shah,9811100044\n";
+const TEACHER_TEMPLATE = "name,phone,role,address,guardianName\nPriya Nair,9811100033,teacher,12 MG Road Agra,Ramesh Nair\nRamu Kumar,9811100055,staff,5 Station Road,Sohan Kumar\n";
 function impDownloadTemplate() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([TEACHER_TEMPLATE], { type: "text/csv" }));
@@ -331,9 +331,9 @@ onMounted(loadActivity);
   </div>
 
   <div class="card mt-4">
-    <h2 class="font-bold mb-1">Import teachers (CSV)</h2>
+    <h2 class="font-bold mb-1">Import teachers &amp; staff (CSV)</h2>
     <p class="text-sm text-slate-500 mb-3">
-      Columns: <b>name, phone</b>. Teachers log in with a mobile OTP. Rows with a number already in this school, or repeated in the file, are skipped and reported.
+      Columns: <b>name, phone, role</b> (teacher / staff), address, guardianName. Teachers log in with a mobile OTP; staff have no login. Rows already in this school are skipped and reported.
     </p>
     <p v-if="impErr" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 mb-3">{{ impErr }}</p>
     <div class="flex flex-wrap gap-2 mb-3">

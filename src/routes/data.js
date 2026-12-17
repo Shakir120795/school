@@ -8,7 +8,8 @@ import { prisma } from "../db.js";
 import { requireAuth, requireSchool } from "../middleware/auth.js";
 import { asyncRoute } from "../utils/http.js";
 import { parseCsv, toCsv } from "../utils/csv.js";
-import { hashPassword } from "../utils/security.js";
+import { hashPassword, randomToken } from "../utils/security.js";
+import { teacherDetailReady } from "../utils/deviceCompat.js";
 import { randomInt } from "node:crypto";
 
 const router = Router();
@@ -188,54 +189,54 @@ router.post("/schools/:schoolId/teachers/import", requireAuth, requireSchool(MAN
   const rows = parseCsv(csvText);
   if (!rows.length) return res.status(400).json({ error: "CSV_EMPTY_OR_HEADER_ONLY" });
   if (rows.length > MAX_ROWS) return res.status(400).json({ error: "TOO_MANY_ROWS", max: MAX_ROWS });
-
+  const detailReady = await teacherDetailReady();
   const results = [];
   const seenInFile = new Set();
   let created = 0;
-  let rowNo = 1; // header is row 1
+  let rowNo = 1;
   for (const raw of rows) {
     rowNo++;
     const name = pick(raw, ["name", "fullName", "teacherName"]);
-    const emailRaw = pick(raw, ["email", "loginId"]);
-    // Phase 86: teacher login mobile OTP se hai — CSV me sirf
-    // name + phone kaafi hai. Email na ho to placeholder banta
-    // hai, password random (kisi ko dikhta nahi).
+    const roleRaw = String(pick(raw, ["role", "type"]) || "teacher").trim().toLowerCase();
+    const role = roleRaw.startsWith("staff") ? "STAFF" : "TEACHER";
     const phoneDigits = String(pick(raw, ["phone", "mobile"]) || "").replace(/\D/g, "").slice(-10);
-    const email = emailRaw ? emailRaw.trim().toLowerCase()
-      : phoneDigits.length === 10 ? `teacher.${phoneDigits}@otp.smartschool.app` : "";
-    const fail = (error) => results.push({ row: rowNo, name: name || null, email: email || null, ok: false, error });
+    const address = pick(raw, ["address"]) || null;
+    const guardianName = pick(raw, ["guardianName", "fatherName", "husbandName", "fatherHusbandName"]) || null;
+    const fail = (error) => results.push({ row: rowNo, name: name || null, role, ok: false, error });
     if (!name) { fail("MISSING_NAME"); continue; }
-    if (!email) { fail("MISSING_PHONE"); continue; }
-    if (emailRaw && !EMAIL_RE.test(email)) { fail("INVALID_EMAIL"); continue; }
-    const key = email.toLowerCase();
-    if (seenInFile.has(key)) { fail("DUPLICATE_IN_FILE"); continue; }
-    seenInFile.add(key);
+    if (role === "TEACHER" && phoneDigits.length !== 10) { fail("MISSING_PHONE"); continue; }
+    const dedupeKey = role === "TEACHER" ? `T:${phoneDigits}` : `S:${name.trim().toLowerCase()}:${phoneDigits}`;
+    if (seenInFile.has(dedupeKey)) { fail("DUPLICATE_IN_FILE"); continue; }
+    seenInFile.add(dedupeKey);
     try {
-      let generatedPassword = null;
-      let user = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
-      if (user) {
-        const existing = await prisma.schoolMembership.findFirst({
-          where: { schoolId, userId: user.id },
-          select: { id: true },
-        });
-        if (existing) { fail("ALREADY_A_MEMBER"); continue; }
+      let user = null;
+      if (role === "TEACHER") {
+        const email = `teacher.${phoneDigits}@otp.smartschool.app`;
+        user = await prisma.user.findFirst({ where: { OR: [{ email }, { phone: phoneDigits }] } });
+        if (user) {
+          const existing = await prisma.schoolMembership.findFirst({ where: { schoolId, userId: user.id } });
+          if (existing) {
+            const profile = await prisma.teacherProfile.findFirst({ where: { schoolId, membershipId: existing.id } });
+            if (!profile) {
+              await prisma.teacherProfile.create({ data: { schoolId, membershipId: existing.id, displayName: name, isVisibleToParents: existing.role === "TEACHER" } });
+              results.push({ row: rowNo, name, role, ok: true, repaired: true }); created++; continue;
+            }
+            fail("ALREADY_A_MEMBER"); continue;
+          }
+        } else {
+          user = await prisma.user.create({ data: { email, phone: phoneDigits, fullName: name, passwordHash: await hashPassword(randomToken(24)) } });
+        }
       } else {
-        const givenPw = pick(raw, ["password"]);
-        generatedPassword = givenPw ? null : genImportPassword();
-        user = await prisma.user.create({
-          data: {
-            email,
-            phone: pick(raw, ["phone", "mobile"]) || undefined,
-            fullName: name,
-            passwordHash: await hashPassword(givenPw || generatedPassword),
-          },
-        });
+        const phoneTaken = phoneDigits.length === 10 ? await prisma.user.findFirst({ where: { phone: phoneDigits }, select: { id: true } }) : null;
+        user = await prisma.user.create({ data: { email: `helper.${randomToken(8).toLowerCase()}@otp.smartschool.app`, phone: phoneDigits.length === 10 && !phoneTaken ? phoneDigits : undefined, fullName: name, passwordHash: await hashPassword(randomToken(24)) } });
       }
-      await prisma.schoolMembership.create({ data: { schoolId, userId: user.id, role: "TEACHER" } });
+      const membership = await prisma.schoolMembership.create({ data: { schoolId, userId: user.id, role } });
+      const teacher = await prisma.teacherProfile.create({ data: { schoolId, membershipId: membership.id, displayName: name, isVisibleToParents: role === "TEACHER" } });
+      if (detailReady && (address || guardianName)) {
+        await prisma.$executeRaw`UPDATE "TeacherProfile" SET "address" = ${address}, "guardianName" = ${guardianName} WHERE "id" = ${teacher.id}`;
+      }
       created++;
-      // Placeholder-email teacher ka password kisi ko nahi dikhana
-      // (login OTP se hai) — sirf asal email wale ka dikhao.
-      results.push({ row: rowNo, name, email, ok: true, ...(generatedPassword && emailRaw ? { generatedPassword } : {}) });
+      results.push({ row: rowNo, name, role, ok: true });
     } catch (e) {
       fail("CREATE_FAILED");
       console.error("[import-teachers] row failed:", e?.message || e);

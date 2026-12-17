@@ -24,6 +24,28 @@ function download(name, text, type = "text/csv") {
 }
 function downloadTemplate() { download("students-import-template.csv", TEMPLATE); }
 
+// Teachers & staff bulk import (Phase 122): one CSV for the whole
+// team. role = teacher (mobile OTP login) or staff (record only).
+const STAFF_TEMPLATE = "name,phone,role,address,guardianName\nPriya Nair,9811100033,teacher,12 MG Road Agra,Ramesh Nair\nKabir Shah,9811100044,teacher,,\nRamu Kumar,9811100055,staff,5 Station Road,Sohan Kumar\n";
+const tFileName = ref(""); const tRowCount = ref(0); const tCsv = ref("");
+const tBusy = ref(false); const tResult = ref(null);
+function downloadStaffTemplate() { download("teachers-staff-import-template.csv", STAFF_TEMPLATE); }
+async function onStaffFile(e) {
+  const f = e.target.files[0]; if (!f) return;
+  tFileName.value = f.name; tCsv.value = await f.text();
+  tRowCount.value = Math.max(0, tCsv.value.split(/\r?\n/).filter((l) => l.trim()).length - 1);
+  tResult.value = null;
+}
+async function runStaffImport() {
+  err.value = ""; msg.value = ""; tBusy.value = true;
+  const r = await api(`/schools/${sid}/teachers/import`, { method: "POST", body: { csv: tCsv.value } });
+  tBusy.value = false;
+  if (r.status === 201) {
+    tResult.value = r.json;
+    msg.value = `Teachers & staff import done: ${r.json.created} added out of ${r.json.totalRows} rows.`;
+  } else err.value = r.json?.error || "Import failed";
+}
+
 async function onFile(e) {
   const f = e.target.files[0];
   if (!f) return;
@@ -91,6 +113,35 @@ function exportAttendance() {
         <div v-if="result.errors.length" class="grid gap-1">
           <div v-for="(e, i) in result.errors" :key="i" class="text-xs bg-rose-50 border border-rose-100 rounded-lg px-2 py-1.5">
             Row {{ e.row }}<span v-if="e.admissionNo"> ({{ e.admissionNo }})</span> — {{ e.error }}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mb-4">
+      <h2 class="font-bold mb-1">Import teachers &amp; staff (CSV)</h2>
+      <p class="text-sm text-slate-500 mb-3">
+        Columns: <b>name, phone, role</b> (teacher / staff), address, guardianName (father/husband name).
+        Teachers log in with a mobile OTP on their phone number. Staff have no login — record only.
+        Rows already in this school are skipped and reported.
+      </p>
+      <div class="flex flex-wrap gap-2 mb-3">
+        <button class="btn btn-ghost" @click="downloadStaffTemplate">⬇ Download template CSV</button>
+        <label class="btn btn-ghost cursor-pointer">
+          Choose CSV file
+          <input type="file" accept=".csv,text/csv" class="hidden" @change="onStaffFile" />
+        </label>
+        <span v-if="tFileName" class="text-sm text-slate-500 self-center">{{ tFileName }} — {{ tRowCount }} data rows</span>
+      </div>
+      <button class="btn btn-primary" :disabled="!tCsv || tBusy" @click="runStaffImport">{{ tBusy ? "Importing…" : "Import teachers & staff" }}</button>
+      <div v-if="tResult" class="mt-4 text-sm">
+        <div class="flex flex-wrap gap-2 mb-2">
+          <span class="chip bg-emerald-100 text-emerald-700">Added: {{ tResult.created }}</span>
+          <span v-if="tResult.failed" class="chip bg-rose-100 text-rose-700">Skipped rows: {{ tResult.failed }}</span>
+        </div>
+        <div class="grid gap-1">
+          <div v-for="(r, i) in tResult.results" :key="i" class="text-xs rounded-lg px-2 py-1.5 border" :class="r.ok ? 'bg-emerald-50 border-emerald-100' : 'bg-rose-50 border-rose-100'">
+            Row {{ r.row }}<span v-if="r.name"> ({{ r.name }})</span> — {{ r.ok ? "Added" : r.error }}
           </div>
         </div>
       </div>
