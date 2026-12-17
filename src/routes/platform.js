@@ -198,6 +198,7 @@ const DB_UPDATE_STATEMENTS = [
   ["TeacherProfile: guardianName column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "guardianName" TEXT`],
   ["TeacherProfile: designation column (Phase 127)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "designation" TEXT`],
   ["TeacherProfile: dateOfBirth column (Phase 140)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "dateOfBirth" DATE`],
+  ["School: cardSchoolName column (Phase 146)", `ALTER TABLE "School" ADD COLUMN IF NOT EXISTS "cardSchoolName" TEXT`],
   ["Student.kitExtraPaise column (Phase 104)", `ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "kitExtraPaise" INTEGER NOT NULL DEFAULT 0`],
   ["KitReissue table (Phase 103)", `CREATE TABLE IF NOT EXISTS "KitReissue" (
      "id" TEXT PRIMARY KEY,
@@ -334,13 +335,13 @@ router.post("/platform/schools/:id/payment-alert", asyncRoute(async (req, res) =
   const inr = (p) => "₹" + Math.round(p / 100).toLocaleString("en-IN");
   const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) : "";
   const body = [
-    `Namaste ${school.name} team,`,
-    `Ye sandesh Smart Campus platform ke owner ki taraf se hai.`,
-    `Aapke school ka platform hisab: kul ${inr(totalPaise)} (${students} students × ${inr(rate)}/student), ab tak mila ${inr(receivedPaise)}, baaki ${inr(duePaise)}.`,
+    `Hello ${school.name} team,`,
+    `This message is from the Smart Campus platform owner.`,
+    `Your school platform charges: total ${inr(totalPaise)} (${students} students × ${inr(rate)}/student), received so far ${inr(receivedPaise)}, balance ${inr(duePaise)}.`,
     duePaise > 0
-      ? "Kripya baaki rakam jald bhej dein. Hisab me koi galti lage to owner se baat karein."
-      : "Aapka hisab pura saaf hai — dhanyavaad!",
-    note ? `Owner ka sandesh: ${note}` : "",
+      ? "Please send the balance amount soon. If anything looks wrong, please talk to the owner."
+      : "Your account is fully settled — thank you!",
+    note ? `Owner note: ${note}` : "",
   ].filter(Boolean).join("\n");
   const notice = await prisma.notice.create({
     data: {

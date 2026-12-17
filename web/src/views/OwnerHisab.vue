@@ -52,20 +52,20 @@ async function load() {
 async function addPayment(s) {
   const f = payForm.value[s.id];
   const rupees = Number(f?.rupees);
-  if (!Number.isFinite(rupees) || rupees <= 0) { error.value = "Sahi rakam (₹) likho."; return; }
+  if (!Number.isFinite(rupees) || rupees <= 0) { error.value = "Enter a valid amount (₹)."; return; }
   busyId.value = s.id; error.value = ""; msg.value = "";
   try {
     const r = await api(`/platform/schools/${s.id}/payments`, {
       method: "POST", school: false, body: { amountRupees: rupees, note: f.note || undefined },
     });
     if (!r.ok) throw new Error(r.json.error || "failed");
-    msg.value = `${s.name}: ${rs(rupees * 100)} jama ho gaya.`;
+    msg.value = `${s.name}: ${rs(rupees * 100)} recorded as received.`;
     await load();
   } catch (e) { error.value = "Payment could not be saved."; }
   busyId.value = "";
 }
 async function deletePayment(s, p) {
-  if (!confirm(`${s.name} ki ${rs(p.amountPaise)} wali payment entry delete kar dun?`)) return;
+  if (!confirm(`Delete the ${rs(p.amountPaise)} payment entry for ${s.name}?`)) return;
   const r = await api(`/platform/payments/${p.id}`, { method: "DELETE", school: false });
   if (r.ok) { msg.value = "Payment entry deleted."; await load(); }
   else error.value = "Delete failed.";
@@ -74,7 +74,7 @@ async function deletePayment(s, p) {
 // inbox (bell) me jayega, hisab server apne aap jodta hai.
 async function sendAlert(s) {
   const dueTxt = s.hisab ? rs(s.hisab.balancePaise) : "";
-  if (!confirm(`${s.name} ko payment alert bhejun? (Baaki: ${dueTxt}) — school ke admin/staff ko bell me dikhega.`)) return;
+  if (!confirm(`Send a payment alert to ${s.name}? (Balance: ${dueTxt}) — it will appear in the school admin/staff bell.`)) return;
   alertBusy.value = s.id; error.value = ""; msg.value = "";
   try {
     const r = await api(`/platform/schools/${s.id}/payment-alert`, {
@@ -88,16 +88,16 @@ async function sendAlert(s) {
           : "Alert could not be sent — please try again.";
       return;
     }
-    msg.value = `${s.name}: payment alert bhej diya — ${r.json.sentTo} logo ko mila.`;
+    msg.value = `${s.name}: payment alert sent — received by ${r.json.sentTo} people.`;
     alertForm.value[s.id] = "";
   } finally { alertBusy.value = ""; }
 }
 async function saveRate(s) {
   const rupees = Number(rateForm.value[s.id]);
-  if (!Number.isFinite(rupees) || rupees < 0) { error.value = "Rate sahi likho (₹)."; return; }
+  if (!Number.isFinite(rupees) || rupees < 0) { error.value = "Enter a valid rate (₹)."; return; }
   busyId.value = "rate-" + s.id;
   const r = await api(`/platform/schools/${s.id}/rate`, { method: "PATCH", school: false, body: { rateRupees: rupees } });
-  if (r.ok) { msg.value = `${s.name} ka rate ${rs(rupees * 100)}/student ho gaya.`; await load(); }
+  if (r.ok) { msg.value = `${s.name} rate set to ${rs(rupees * 100)}/student.`; await load(); }
   else error.value = r.json?.error === "DB_UPDATE_PENDING" ? "Rate is not live yet — run Apply database updates in the Console." : "Rate could not be saved.";
   busyId.value = "";
 }
@@ -135,10 +135,10 @@ onMounted(load);
         </div>
 
         <div v-if="s.failed" class="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-3">
-          ⚠️ Is school ka hisab abhi load nahi hua — upar wala 🔄 button dabakar dobara try karo.
+          ⚠️ Charges for this school could not be loaded — tap the 🔄 button above to try again.
         </div>
         <div v-if="s.hisab?.setupRequired" class="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-3">
-          ⚠️ Is school ka hisab abhi setup nahi — Console se <b>Apply database updates</b> chalao.
+          ⚠️ Charges are not set up yet — run <b>Apply database updates</b> from the Console.
         </div>
         <template v-else-if="s.hisab">
           <div class="flex flex-wrap items-end gap-2 mt-3">
@@ -172,7 +172,7 @@ onMounted(load);
           <div class="border-t border-slate-100 mt-4 pt-3">
             <div class="font-semibold text-sm mb-2">🔔 Send payment alert to school</div>
             <div class="flex flex-wrap gap-2">
-              <input v-model="alertForm[s.id]" class="input flex-1 min-w-[200px]" type="text" placeholder="Apna note (optional) — jaise: is hafte bhej dein" />
+              <input v-model="alertForm[s.id]" class="input flex-1 min-w-[200px]" type="text" placeholder="Your note (optional) — e.g. please send this week" />
               <button class="btn btn-primary !w-auto !py-2 text-sm" :disabled="alertBusy === s.id" @click="sendAlert(s)">{{ alertBusy === s.id ? "Sending…" : "🔔 Send alert" }}</button>
             </div>
             <p class="text-xs text-slate-400 mt-1.5">The alert goes to the school admin/staff bell 🔔 with charge, received and balance filled in.</p>

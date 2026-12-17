@@ -219,7 +219,7 @@ async function removeSchool(s) {
   if (typed !== s.slug) { if (typed !== null) err.value = "Slug did not match — school not deleted."; return; }
   // Phase 72: slug ke baad owner ka apna login password bhi
   // zaroori hai — galti se delete namumkin.
-  const pw = prompt(`Confirm karne ke liye apna OWNER LOGIN PASSWORD likho ("${s.name}" delete hoga):`);
+  const pw = prompt(`Type your OWNER LOGIN PASSWORD to confirm ("${s.name}" will be deleted):`);
   if (!pw) return;
   const r = await api(`/platform/schools/${s.id}`, { method: "DELETE", school: false, body: { password: pw } });
   if (r.status === 200) { msg.value = `${s.name} and all its data have been deleted.`; await load(); }

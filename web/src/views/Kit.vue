@@ -116,8 +116,8 @@ async function toggleKit(s, field) {
 async function bulk(value) {
   if (!activeItem.value || !activeClass.value || bulkBusy.value) return;
   const label = `${activeItem.value.emoji} ${activeItem.value.label}`;
-  const what = value ? `${label} is class ke SAB baccho ko de diya jayega` : `${label} is class ke sab baccho se wapas (not received) ho jayega`;
-  if (!window.confirm(`${what} — pakka?`)) return;
+  const what = value ? `${label} will be marked received for ALL students in this class` : `${label} will be marked not received for all students in this class`;
+  if (!window.confirm(`${what} — are you sure?`)) return;
   bulkBusy.value = true; msg.value = "";
   try {
     const r = await api(`/schools/${session.schoolId}/kit/bulk`, {

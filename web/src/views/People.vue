@@ -219,8 +219,8 @@ const pRemoveBusy = ref(false);
 const pRemoveError = ref("");
 const P_REASONS = [
   { v: "LEFT_SCHOOL", label: "Left the school" },
-  { v: "RESIGNED", label: "Resign kar diya" },
-  { v: "DUPLICATE", label: "Duplicate ID hai" },
+  { v: "RESIGNED", label: "Resigned" },
+  { v: "DUPLICATE", label: "Duplicate ID" },
   { v: "OTHER", label: "Other (note required)" },
 ];
 function openMemberRemove(m) {
@@ -466,7 +466,7 @@ async function pinFromMobileAll() {
   const r = await api(`/schools/${sid}/staff-pin-from-mobile`, { method: "POST", body: {} });
   fpMsg.value = r.status === 200
     ? `${r.json.set} teachers/staff PINs set to their mobile number. Enrol the fingerprint on the machine under the same number.`
-    : "PIN set nahi ho paya.";
+    : "PIN could not be set.";
   load();
 }
 async function revokeFp(id) {
@@ -546,7 +546,7 @@ async function saveTeacherPhone(t) {
     phoneEditFor.value = null;
     phoneMsg.value = `${t.displayName} mobile saved — OTP login will use this number.`;
   } else {
-    phoneMsg.value = `Save nahi hua (${r.json?.error || r.status}).`;
+    phoneMsg.value = `Could not save (${r.json?.error || r.status}).`;
   }
 }
 
@@ -567,7 +567,7 @@ async function saveTeacherCard(t) {
   } else if (r.json?.error === "CARD_IN_USE") {
     phoneMsg.value = "This card number is already linked to someone else.";
   } else {
-    phoneMsg.value = `Card link nahi hua (${r.json?.error || r.status}).`;
+    phoneMsg.value = `Card could not be linked (${r.json?.error || r.status}).`;
   }
 }
 function printTeacherCards(list) {
@@ -579,7 +579,7 @@ function printTeacherCards(list) {
     const initials = t.displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     return `<div class="card">
       <div class="head">
-        <div class="school">${esc(schoolName.value.toUpperCase())}</div>
+        <div class="school">${esc((schoolInfo.value.cardSchoolName || schoolName.value).toUpperCase())}</div>
         ${schoolInfo.value.address ? `<div class="addr">${esc(schoolInfo.value.address.toUpperCase())}</div>` : ""}
       </div>
       <div class="wave"></div>
@@ -1091,11 +1091,11 @@ function printStudentCards(list) {
           <option v-for="r in P_REASONS" :key="r.v" :value="r.v">{{ r.label }}</option>
         </select>
         <label class="label mt-2">Note <span v-if="pRemoveReason === 'OTHER'">(required)</span></label>
-        <input v-model="pRemoveNote" class="input" type="text" placeholder="Koi note…" />
+        <input v-model="pRemoveNote" class="input" type="text" placeholder="Any note…" />
         <p v-if="pRemoveError" class="text-sm text-rose-600 font-semibold mt-2">{{ pRemoveError }}</p>
         <div class="flex gap-2 mt-4">
           <button type="button" class="btn btn-ghost" @click="pRemoveTarget = null">Cancel</button>
-          <button type="button" class="btn !bg-rose-600 text-white" :disabled="pRemoveBusy" @click="confirmMemberRemove">{{ pRemoveBusy ? "Removing…" : "🗑 Remove kar do" }}</button>
+          <button type="button" class="btn !bg-rose-600 text-white" :disabled="pRemoveBusy" @click="confirmMemberRemove">{{ pRemoveBusy ? "Removing…" : "🗑 Remove" }}</button>
         </div>
       </div>
     </div>

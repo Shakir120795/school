@@ -88,3 +88,8 @@ export async function teacherDobReady() {
   if (cache.teacherDob == null) cache.teacherDob = await hasColumn("TeacherProfile", "dateOfBirth");
   return cache.teacherDob;
 }
+
+export async function cardSchoolNameReady() {
+  if (cache.cardSchoolName == null) cache.cardSchoolName = await hasColumn("School", "cardSchoolName");
+  return cache.cardSchoolName;
+}

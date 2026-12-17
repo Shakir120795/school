@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { requireAuth, requireSchool, ADMIN_ROLES } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, randomToken, hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
-import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady, designationReady, teacherDobReady } from "../utils/deviceCompat.js";
+import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady, designationReady, teacherDobReady, cardSchoolNameReady } from "../utils/deviceCompat.js";
 import { queueUserUpsert, queueUserDelete, queueFullSync, queueClearForeignUsers } from "../services/deviceSync.js";
 import { ensureMobilePin } from "../services/staffPin.js";
 
@@ -144,6 +144,10 @@ router.get(
     // ke liye school object se hata kar bhejo (ye endpoint har
     // member khol sakta hai, rate owner ka confidential charge hai).
     const role = req.membership?.role;
+    if (await cardSchoolNameReady()) {
+      const rows = await prisma.$queryRaw`SELECT "cardSchoolName" AS csn FROM "School" WHERE "id" = ${req.params.schoolId}`;
+      req.school = { ...req.school, cardSchoolName: rows[0]?.csn || null };
+    }
     if (!req.user.isPlatformAdmin && !["SCHOOL_ADMIN", "PRINCIPAL"].includes(role)) {
       const { perStudentRatePaise, ...safeSchool } = req.school;
       return res.json({ school: safeSchool });
@@ -179,6 +183,10 @@ router.patch(
       }
     }
     const school = await prisma.school.update({ where: { id: req.params.schoolId }, data });
+    if (req.body.cardSchoolName !== undefined && await cardSchoolNameReady()) {
+      await prisma.$executeRaw`UPDATE "School" SET "cardSchoolName" = ${req.body.cardSchoolName || null} WHERE "id" = ${req.params.schoolId}`;
+      school.cardSchoolName = req.body.cardSchoolName || null;
+    }
     return res.json({ school });
   })
 );
@@ -1978,7 +1986,7 @@ router.post(
     const missing = requireFields(req.body, ["teacherProfileId", "cardNo"]);
     if (missing) return res.status(400).json({ error: "MISSING_FIELDS", missing });
     if (!(await cardPurposeReady())) {
-      return res.status(503).json({ error: "DB_UPDATE_NEEDED", message: "Console se Database Update chalao, phir card link hoga." });
+      return res.status(503).json({ error: "DB_UPDATE_NEEDED", message: "Run the Database Update from the Console first, then link the card." });
     }
     const cardNo = String(req.body.cardNo || "").trim();
     if (!/^\d{6,12}$/.test(cardNo)) return res.status(400).json({ error: "INVALID_CARD_NO" });

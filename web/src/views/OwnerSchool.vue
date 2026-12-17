@@ -79,8 +79,8 @@ const removeBusy = ref(false);
 const removeError = ref("");
 const REASONS = [
   { v: "LEFT_SCHOOL", label: "Left the school" },
-  { v: "RESIGNED", label: "Resign kar diya" },
-  { v: "DUPLICATE", label: "Duplicate ID hai" },
+  { v: "RESIGNED", label: "Resigned" },
+  { v: "DUPLICATE", label: "Duplicate ID" },
   { v: "OTHER", label: "Other (note required)" },
 ];
 function openRemove(m) {
@@ -101,17 +101,17 @@ async function confirmRemove() {
     });
     if (!r.ok) throw new Error(r.json.error || "failed");
     removeTarget.value.status = "INACTIVE";
-    msg.value = `${removeTarget.value.fullName} ko remove kar diya — uski is school ki login band ho gayi hai.`;
+    msg.value = `${removeTarget.value.fullName} removed — their login for this school is now closed.`;
     removeTarget.value = null;
   } catch (e) { removeError.value = "Remove failed — please try again."; }
   removeBusy.value = false;
 }
 async function removeStudentRow(s) {
-  if (!confirm(`${s.fullName} ko is school se remove kar dun? Record rehta hai, bas list aur hisab se hat jayega.`)) return;
+  if (!confirm(`Remove ${s.fullName} from this school? The record stays, only the list and charges will no longer include them.`)) return;
   const r = await api(`/platform/schools/${schoolId}/students/${s.id}`, { method: "DELETE", school: false });
   if (r.ok) {
     students.value = students.value.filter((x) => x.id !== s.id);
-    msg.value = `${s.fullName} remove ho gaya.`;
+    msg.value = `${s.fullName} removed.`;
   } else err.value = "Student could not be removed.";
 }
 // Phase 72: school delete = slug + owner ka LOGIN PASSWORD
@@ -144,14 +144,14 @@ const alertNote = ref("");
 const alertBusy = ref(false);
 async function sendPaymentAlert() {
   if (alertBusy.value) return;
-  if (!confirm(`${school.value.name} ko payment alert bhejun? School ke admin/staff ko bell me dikhega.`)) return;
+  if (!confirm(`Send a payment alert to ${school.value.name}? It will appear in the school admin/staff bell.`)) return;
   alertBusy.value = true;
   try {
     const r = await api(`/platform/schools/${schoolId}/payment-alert`, {
       method: "POST", school: false, body: { note: alertNote.value.trim() || undefined },
     });
     if (r.ok) {
-      msg.value = `🔔 Payment alert bhej diya — ${r.json.sentTo} logo ko mila (baaki: ${inr(r.json.duePaise)}).`;
+      msg.value = `🔔 Payment alert sent — received by ${r.json.sentTo} people (balance: ${inr(r.json.duePaise)}).`;
       alertNote.value = "";
     } else {
       err.value = r.json?.error === "HISAB_NOT_SETUP"
@@ -555,7 +555,7 @@ async function addMember() {
               <span class="chip bg-slate-100 text-slate-600">{{ s.classLabel }}</span>
               <span class="text-xs text-slate-400">Adm. {{ s.admissionNo }}</span>
               <span class="ml-auto font-extrabold" :class="s.balancePaise > 0 ? 'text-rose-600' : 'text-emerald-600'">
-                {{ s.status === 'NONE' ? 'Fees bani nahi' : s.balancePaise > 0 ? inr(s.balancePaise) + ' baaki' : 'Poori mil gayi ✓' }}
+                {{ s.status === 'NONE' ? 'Fees not created' : s.balancePaise > 0 ? inr(s.balancePaise) + ' balance' : 'Fully received ✓' }}
               </span>
             </div>
             <div class="text-sm text-slate-500 mt-0.5">
@@ -614,7 +614,7 @@ async function addMember() {
         <div v-if="delOpen" class="mt-3 max-w-md">
           <p class="text-sm text-rose-700 font-medium">Are you sure? First type the school slug: <b>{{ school.slug }}</b></p>
           <input v-model="delSlug" class="input mt-2 !py-2 text-sm bg-white" type="text" :placeholder="school.slug" />
-          <input v-model="delPassword" class="input mt-2 !py-2 text-sm bg-white" type="password" placeholder="Apna owner login password" autocomplete="current-password" @input="delErr = ''" />
+          <input v-model="delPassword" class="input mt-2 !py-2 text-sm bg-white" type="password" placeholder="Your owner login password" autocomplete="current-password" @input="delErr = ''" />
           <p v-if="delErr" class="text-sm font-bold text-rose-700 bg-rose-100 border border-rose-300 rounded-xl px-3 py-2 mt-2">{{ delErr }}</p>
           <div class="flex gap-2 mt-3">
             <button type="button" class="rounded-xl bg-rose-600 text-white font-bold px-4 py-2 text-sm disabled:opacity-40" :disabled="delSlug !== school.slug || !delPassword || delBusy" @click="deleteSchool">{{ delBusy ? "Deleting…" : "DELETE permanently" }}</button>
@@ -674,7 +674,7 @@ async function addMember() {
               <p v-if="record.fees" class="text-[15px] py-0.5">
                 Bani <b>{{ inr(record.fees.billedPaise) }}</b> · Mili <b>{{ inr(record.fees.paidPaise) }}</b> ·
                 <span :class="record.fees.balancePaise > 0 ? 'text-rose-600 font-bold' : 'text-emerald-600 font-bold'">
-                  {{ record.fees.status === 'NONE' ? 'Fees bani nahi' : record.fees.balancePaise > 0 ? inr(record.fees.balancePaise) + ' baaki' : 'Poori mil gayi ✓' }}
+                  {{ record.fees.status === 'NONE' ? 'Fees not created' : record.fees.balancePaise > 0 ? inr(record.fees.balancePaise) + ' balance' : 'Fully received ✓' }}
                 </span>
                 <span v-if="record.fees.lastPayment" class="block text-sm text-slate-500 mt-0.5">
                   Aakhri payment: {{ inr(record.fees.lastPayment.amountPaise) }} · {{ fmtDay(record.fees.lastPayment.at) }} · {{ record.fees.lastPayment.method }} · receipt {{ record.fees.lastPayment.receiptNo }}
@@ -696,11 +696,11 @@ async function addMember() {
             <option v-for="r in REASONS" :key="r.v" :value="r.v">{{ r.label }}</option>
           </select>
           <label class="label mt-2">Note <span v-if="removeReason === 'OTHER'">(required)</span></label>
-          <input v-model="removeNote" class="input" type="text" placeholder="Koi note…" />
+          <input v-model="removeNote" class="input" type="text" placeholder="Any note…" />
           <p v-if="removeError" class="text-sm text-rose-600 font-semibold mt-2">{{ removeError }}</p>
           <div class="flex gap-2 mt-4">
             <button type="button" class="btn btn-ghost" @click="removeTarget = null">Cancel</button>
-            <button type="button" class="btn !bg-rose-600 text-white" :disabled="removeBusy" @click="confirmRemove">{{ removeBusy ? "Removing…" : "🗑 Remove kar do" }}</button>
+            <button type="button" class="btn !bg-rose-600 text-white" :disabled="removeBusy" @click="confirmRemove">{{ removeBusy ? "Removing…" : "🗑 Remove" }}</button>
           </div>
         </div>
       </div>

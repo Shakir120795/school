@@ -149,7 +149,7 @@ async function savePolicy() {
   note(await api(`/schools/${sid}/attendance-policies`, { method: "POST", body: policy.value }), "Policy saved (now the active policy for this scope).");
 }
 async function saveSchool() {
-  note(await api(`/schools/${sid}`, { method: "PATCH", body: { name: school.value.name, timezone: school.value.timezone, logoUrl: school.value.logoUrl || "", address: school.value.address || "", phone: school.value.phone || "", email: school.value.email || "" } }), "School settings saved.");
+  note(await api(`/schools/${sid}`, { method: "PATCH", body: { name: school.value.name, timezone: school.value.timezone, logoUrl: school.value.logoUrl || "", address: school.value.address || "", phone: school.value.phone || "", email: school.value.email || "", cardSchoolName: school.value.cardSchoolName || "" } }), "School settings saved.");
 }
 
 // Phase 44: logo photo direct upload — badi photo ko browser me hi
@@ -197,6 +197,7 @@ async function onLogoFile(e) {
       <div><label class="label">Name</label><input v-model="school.name" class="input" /></div>
       <div><label class="label">Timezone (IANA)</label><input v-model="school.timezone" class="input" /></div>
       <div><label class="label">School ID (for gate devices)</label><input :value="school.id" readonly class="input bg-slate-50" /></div>
+      <div><label class="label">Teacher ID card school name (if different)</label><input v-model="school.cardSchoolName" class="input" placeholder="e.g. Chaudhary C.M. Public Junior High School" /></div>
       <div><label class="label">Logo URL (school photo/logo)</label><input v-model="school.logoUrl" class="input" placeholder="https://…/logo.png" /></div>
       <div><label class="label">…or upload logo photo</label><input type="file" accept="image/*" class="input" @change="onLogoFile" /><p class="text-xs text-slate-400 mt-1">The photo is resized automatically — then press Save. This logo shows on the dashboard and in the parent app.</p></div>
       <div><label class="label">Address</label><input v-model="school.address" class="input" /></div>
