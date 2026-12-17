@@ -127,6 +127,20 @@ async function processAttLog(device, body) {
     seen += 1;
     const { card, token } = await resolvePin(device.schoolId, pin);
     if (!card) continue;
+    // Phase 136 (shakir ka security niyam): PIN = mobile number hai,
+    // isliye sirf number type karke attendance NAHI lagni chahiye.
+    // Machine har punch ke saath verify mode bhejti hai
+    // (0/3=password, 1=fingerprint, 2/4=card). Staff ke PIN par
+    // sirf fingerprint (1, ya fingerprint wale combo 5/6/8) chalega;
+    // password se aaya punch server par reject — record nahi banta.
+    const verifyMode = f[4] === undefined ? null : Number(f[4]);
+    if (card.ownerType === "STAFF" && verifyMode !== null && ![1, 5, 6, 8].includes(verifyMode)) {
+      // Card tap (2/4) teacher ke RFID card se aata hai — wo card
+      // alag credential hai, uska PIN card number hota hai, mobile
+      // nahi. Yahan mobile-PIN par card/password mode aaya matlab
+      // number type kiya gaya — reject.
+      if (verifyMode === 0 || verifyMode === 3) continue;
+    }
     const eventType = await decideGateDirection(device.schoolId, card, scannedAt, tz);
     if (!eventType) continue; // doosra tap exit time se pehle — ignore, koi notification nahi
     const result = await processScan({
