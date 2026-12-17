@@ -1,6 +1,6 @@
 {
-  "name": "Smart Campus Owner",
-  "short_name": "SC Owner",
+  "name": "Smart Campus",
+  "short_name": "Smart Campus",
   "description": "Owner console \u2014 all your schools at a glance.",
   "id": "/login/admin",
   "start_url": "/login/admin",

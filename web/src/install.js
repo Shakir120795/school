@@ -64,9 +64,9 @@ export async function promptInstall() {
 // user aaya hai. iOS ka home-screen naam apple-mobile-web-app-title
 // se aata hai, wo bhi saath badlo.
 const PWA_APPS = {
-  parent: { manifest: "/manifest-parent.webmanifest", title: "Smart Campus Parent" },
-  staff: { manifest: "/manifest-staff.webmanifest", title: "Smart Campus Staff" },
-  owner: { manifest: "/manifest-owner.webmanifest", title: "Smart Campus Owner" },
+  parent: { manifest: "/manifest-parent.webmanifest", title: "Smart Campus" },
+  staff: { manifest: "/manifest-staff.webmanifest", title: "Smart Campus" },
+  owner: { manifest: "/manifest-owner.webmanifest", title: "Smart Campus" },
 };
 let pwaKind = null;
 export function syncPwaManifest(kind) {
