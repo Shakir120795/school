@@ -655,7 +655,7 @@ function printStudentCards(list) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Student ID Cards — ${esc(schoolName.value)}</title>
   <style>
     *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
-    .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;position:relative;padding-top:14px}
+    .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;position:relative;padding-top:52px}
     .session{color:#e600c8;font-weight:800;font-size:11px}
     .photo{width:82px;height:102px;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
     .initials{display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#0000cc}
