@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
-import { initPush } from "./push.js";
+import { initPush, webPushState, enableWebPush } from "./push.js";
 const schoolInfo = ref(null);
 const unreadCount = ref(0);
 // Phase 44 (per-login branding): school ki pehchan (logo/naam) har
@@ -74,8 +74,21 @@ async function loadBranding() {
     myChildren.value = [];
   }
 }
+const notifBanner = ref(false);
+async function enableNotif() {
+  const r = await enableWebPush();
+  if (r.ok) notifBanner.value = false;
+}
 onMounted(async () => {
   initPush();
+  // Phase 152: notification apne aap — permission pehle se mili ho
+  // to bina tap ke register; na mili ho to ek bada banner, ek tap
+  // me Allow. Browser bina user ke tap ke permission nahi deta.
+  if (session.schoolId) {
+    const st = await webPushState().catch(() => "off");
+    if (st === "on") enableWebPush().catch(() => {});
+    else if (st === "off") notifBanner.value = true;
+  }
   if (!route.meta.public) pruneDeadActiveAccount();
   await loadBranding();
   if (session.schoolId) {
@@ -412,6 +425,10 @@ function switchSchool(id) {
           <div v-if="myChildren.length" class="text-xs text-slate-500 truncate">🎓 {{ myChildren.map((c) => c.fullName + (childClass(c) ? " · " + childClass(c) : "")).join("   •   ") }}</div>
           <div v-else class="text-xs text-slate-400">Parent account</div>
         </div>
+      </div>
+      <div v-if="notifBanner" class="mb-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-wrap items-center gap-2">
+        <span class="text-sm">🔔 <b>Turn on notifications</b> to get entry, exit and school alerts on this phone.</span>
+        <button type="button" class="btn btn-primary ml-auto" @click="enableNotif">Enable notifications</button>
       </div>
       <router-view />
     </main>
