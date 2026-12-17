@@ -227,7 +227,7 @@ onMounted(() => { if (role !== "PARENT" && role !== "PLATFORM_ADMIN") { load(); 
          logo/initials watermark ke roop me (cards ke upar nahi,
          band ke andar hi dikhta hai). -->
     <div v-if="birthdaysToday.length" class="rounded-3xl border border-pink-200 bg-pink-50 px-4 py-3 mb-4 text-sm">
-      🎂 <b>Aaj birthday hai:</b> {{ birthdaysToday.join(", ") }}
+      🎂 <b>Birthday today:</b> {{ birthdaysToday.join(", ") }}
     </div>
     <div class="relative overflow-hidden rounded-3xl bg-white border border-slate-200 px-4 py-4 md:px-5 mb-5">
       <img v-if="school?.logoUrl" :src="school.logoUrl" alt="" aria-hidden="true" class="pointer-events-none absolute -right-4 -top-6 w-36 h-36 object-contain opacity-10" />

@@ -161,7 +161,7 @@ async function saveEdit() {
           body: { phone: digits, fullName: e.fatherName || e.motherName || undefined },
         });
         if (g.status !== 200 && g.status !== 201) {
-          editErr.value = `Student save ho gaya, par parent mobile nahi (${g.json?.error || g.status}).`;
+          editErr.value = `Student saved, but the parent mobile was not (${g.json?.error || g.status}).`;
           load();
           return;
         }
@@ -465,7 +465,7 @@ async function saveFpPin() {
 async function pinFromMobileAll() {
   const r = await api(`/schools/${sid}/staff-pin-from-mobile`, { method: "POST", body: {} });
   fpMsg.value = r.status === 200
-    ? `${r.json.set} teachers/staff ka PIN unke mobile number par set ho gaya. Machine par usi number par fingerprint enrol karo.`
+    ? `${r.json.set} teachers/staff PINs set to their mobile number. Enrol the fingerprint on the machine under the same number.`
     : "PIN set nahi ho paya.";
   load();
 }
@@ -544,7 +544,7 @@ async function saveTeacherPhone(t) {
   if (r.status === 200) {
     t.phone = digits;
     phoneEditFor.value = null;
-    phoneMsg.value = `${t.displayName} ka mobile save ho gaya — ab isi number par OTP login hoga.`;
+    phoneMsg.value = `${t.displayName} mobile saved — OTP login will use this number.`;
   } else {
     phoneMsg.value = `Save nahi hua (${r.json?.error || r.status}).`;
   }
@@ -561,7 +561,7 @@ async function saveTeacherCard(t) {
   if (r.status === 200 || r.status === 201) {
     t.cardLast4 = digits.slice(-4);
     cardEditFor.value = null;
-    phoneMsg.value = `${t.displayName} ka card link ho gaya — machine par sync ho jayega, tap se entry/exit chalega.`;
+    phoneMsg.value = `${t.displayName} card linked — it will sync to the gate machine for entry/exit taps.`;
   } else if (r.json?.error === "DB_UPDATE_NEEDED") {
     phoneMsg.value = "Run the Database Update in the owner Console first, then link the card.";
   } else if (r.json?.error === "CARD_IN_USE") {
@@ -622,7 +622,7 @@ function printTeacherCards(list) {
 
 async function fillFatherNames() {
   const r = await api(`/schools/${sid}/students/father-from-guardian`, { method: "POST", body: {} });
-  msg.value = r.status === 200 ? `${r.json.filled} baccho ka father name guardian se bhar gaya.` : "Father name nahi bhar paya.";
+  msg.value = r.status === 200 ? `${r.json.filled} students\u2019 father name filled from guardian.` : "Father name could not be filled.";
   load();
 }
 function printStudentCards(list) {
@@ -783,7 +783,7 @@ function printStudentCards(list) {
         </select>
         <span v-if="stuMissing" class="text-sm font-semibold text-slate-600">{{ filteredStudents.length }} student(s)</span>
         <button v-if="filteredStudents.length" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printStudentCards(filteredStudents)">🖨 Print ID cards ({{ filteredStudents.length }})</button>
-        <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="fillFatherNames">👨 Father name = guardian (sab ka bharo)</button>
+        <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="fillFatherNames">👨 Fill father name from guardian</button>
       </div>
       <div v-if="loading" class="card text-slate-500 animate-pulse mb-4">Loading students…</div>
       <div v-else-if="filteredStudents.length" class="grid sm:grid-cols-2 gap-3">
@@ -902,11 +902,11 @@ function printStudentCards(list) {
             <span v-if="t.address" class="block">🏠 {{ t.address }}</span>
           </div>
           <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
-            <label class="label">📷 Photo (ID card ke liye)</label>
+            <label class="label">📷 Photo (for ID card)</label>
             <div class="flex items-center gap-2"><img v-if="t.photoUrl" :src="t.photoUrl" class="w-10 h-12 rounded object-cover border" alt="" /><label class="btn btn-ghost !py-1.5 cursor-pointer">{{ t.photoUrl ? "Change photo" : "Upload photo" }}<input type="file" accept="image/*" class="hidden" @change="photoToDataUrl($event, (d) => saveTeacherPhoto(t, d))" /></label></div>
             <label class="label">👆 Fingerprint PIN (gate machine)</label>
             <div class="flex gap-2">
-              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — new PIN likho badalne ke liye' : 'PIN (8-10 digits)'" />
+              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — type a new PIN to change' : 'PIN (8-10 digits)'" />
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.pin" @click="saveDetailPin(t)">Set PIN</button>
             </div>
             <label class="label">🏫 Class incharge</label>
@@ -917,7 +917,7 @@ function printStudentCards(list) {
               </select>
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
             </div>
-            <label class="label">🎂 Date of birth (birthday line ke liye)</label>
+            <label class="label">🎂 Date of birth</label>
             <div class="flex gap-2">
               <input v-model="detailDraft.dateOfBirth" type="date" class="input" />
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" @click="saveTeacherDob(t)">Save DOB</button>
@@ -974,11 +974,11 @@ function printStudentCards(list) {
             <span v-if="t.cardLast4">🪪 Card ••••{{ t.cardLast4 }}</span>
           </div>
           <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
-            <label class="label">📷 Photo (ID card ke liye)</label>
+            <label class="label">📷 Photo (for ID card)</label>
             <div class="flex items-center gap-2"><img v-if="t.photoUrl" :src="t.photoUrl" class="w-10 h-12 rounded object-cover border" alt="" /><label class="btn btn-ghost !py-1.5 cursor-pointer">{{ t.photoUrl ? "Change photo" : "Upload photo" }}<input type="file" accept="image/*" class="hidden" @change="photoToDataUrl($event, (d) => saveTeacherPhoto(t, d))" /></label></div>
             <label class="label">👆 Fingerprint PIN (gate machine)</label>
             <div class="flex gap-2">
-              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — new PIN likho badalne ke liye' : 'PIN (8-10 digits)'" />
+              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — type a new PIN to change' : 'PIN (8-10 digits)'" />
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.pin" @click="saveDetailPin(t)">Set PIN</button>
             </div>
             <label class="label">🏫 Class incharge</label>
@@ -989,7 +989,7 @@ function printStudentCards(list) {
               </select>
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
             </div>
-            <label class="label">🎂 Date of birth (birthday line ke liye)</label>
+            <label class="label">🎂 Date of birth</label>
             <div class="flex gap-2">
               <input v-model="detailDraft.dateOfBirth" type="date" class="input" />
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" @click="saveTeacherDob(t)">Save DOB</button>
@@ -1008,7 +1008,7 @@ function printStudentCards(list) {
 
       <div class="card mb-4 mt-4">
         <div class="font-semibold text-sm mb-1">👆 Staff fingerprint — gate machine PIN</div>
-        <p class="text-sm text-slate-500 mb-2">PIN is the mobile number — teacher/staff add hote hi PIN apne aap mobile number par set ho jata hai. Machine par <b>usi mobile number par fingerprint enrol</b> karo; finger lagte hi machine number bhejegi aur attendance lag jayegi.</p>
+        <p class="text-sm text-slate-500 mb-2">The PIN is the mobile number — it is set automatically when a teacher/staff member is added. Enrol the fingerprint <b>on the machine under the same mobile number</b>; attendance is marked only when the fingerprint matches.</p>
         <div class="flex flex-wrap gap-2 items-center">
           <select v-model="fpTeacherId" class="input !w-64" @change="loadFpCards">
             <option value="">— Select teacher / staff —</option>
@@ -1016,7 +1016,7 @@ function printStudentCards(list) {
           </select>
           <input v-model="fpPin" class="input !w-44" inputmode="numeric" maxlength="10" placeholder="PIN (8-10 digits)" />
           <button type="button" class="btn btn-primary" :disabled="!fpTeacherId || !fpPin" @click="saveFpPin">Set PIN</button>
-          <button type="button" class="btn btn-ghost" @click="pinFromMobileAll">📱 Sab ka PIN = mobile number</button>
+          <button type="button" class="btn btn-ghost" @click="pinFromMobileAll">📱 Set all PINs = mobile number</button>
         </div>
         <p v-if="fpMsg" class="text-sm mt-2" :class="fpMsg.includes('set.') || fpMsg.includes('already') ? 'text-emerald-600' : 'text-rose-600'">{{ fpMsg }}</p>
         <div v-if="fpTeacherId && fpCards.length" class="mt-2 space-y-1">
@@ -1028,9 +1028,9 @@ function printStudentCards(list) {
         </div>
         <p v-else-if="fpTeacherId" class="text-sm text-slate-400 mt-2">No fingerprint PIN set for this teacher yet.</p>
         <div class="mt-3 pt-3 border-t border-slate-100">
-          <div class="text-sm font-semibold mb-2">Sab teachers ka PIN status — {{ teachers.filter(x => x.pinLast4).length }} set, {{ teachers.filter(x => !x.pinLast4).length }} baki</div>
+          <div class="text-sm font-semibold mb-2">PIN status for all teachers — {{ teachers.filter(x => x.pinLast4).length }} set, {{ teachers.filter(x => !x.pinLast4).length }} remaining</div>
           <div class="flex flex-wrap gap-1.5">
-            <span v-for="t in teachers" :key="t.id" class="text-xs px-2 py-1 rounded-full" :class="t.pinLast4 ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'">{{ t.displayName }} {{ t.pinLast4 ? '👆 ••••' + t.pinLast4 : '— PIN nahi' }}</span>
+            <span v-for="t in teachers" :key="t.id" class="text-xs px-2 py-1 rounded-full" :class="t.pinLast4 ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'">{{ t.displayName }} {{ t.pinLast4 ? '👆 ••••' + t.pinLast4 : '— no PIN' }}</span>
           </div>
         </div>
       </div>
