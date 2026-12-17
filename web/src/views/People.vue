@@ -437,6 +437,13 @@ async function saveFpPin() {
     fpMsg.value = friendlyError(r.json?.error) || `Could not set the PIN (${r.json?.error || r.status}). Use 8-10 digits, not used by anyone else.`;
   }
 }
+async function pinFromMobileAll() {
+  const r = await api(`/schools/${sid}/staff-pin-from-mobile`, { method: "POST", body: {} });
+  fpMsg.value = r.status === 200
+    ? `${r.json.set} teachers/staff ka PIN unke mobile number par set ho gaya. Machine par usi number par fingerprint enrol karo.`
+    : "PIN set nahi ho paya.";
+  load();
+}
 async function revokeFp(id) {
   await api(`/schools/${sid}/cards/${id}/revoke`, { method: "POST", body: { reason: "fingerprint PIN revoked from web" } });
   fpMsg.value = "Fingerprint PIN revoked — this PIN will no longer mark entry.";
@@ -891,7 +898,7 @@ function printTeacherCards(list) {
 
       <div class="card mb-4 mt-4">
         <div class="font-semibold text-sm mb-1">👆 Staff fingerprint — gate machine PIN</div>
-        <p class="text-sm text-slate-500 mb-2">Teachers &amp; staff enter by fingerprint on the gate machine. Set a PIN here for the teacher, then enrol their fingerprint <b>on the machine under the same PIN</b>. After that, every fingerprint entry/exit is marked automatically.</p>
+        <p class="text-sm text-slate-500 mb-2">PIN is the mobile number — teacher/staff add hote hi PIN apne aap mobile number par set ho jata hai. Machine par <b>usi mobile number par fingerprint enrol</b> karo; finger lagte hi machine number bhejegi aur attendance lag jayegi.</p>
         <div class="flex flex-wrap gap-2 items-center">
           <select v-model="fpTeacherId" class="input !w-64" @change="loadFpCards">
             <option value="">— Select teacher / staff —</option>
@@ -899,6 +906,7 @@ function printTeacherCards(list) {
           </select>
           <input v-model="fpPin" class="input !w-44" inputmode="numeric" maxlength="10" placeholder="PIN (8-10 digits)" />
           <button type="button" class="btn btn-primary" :disabled="!fpTeacherId || !fpPin" @click="saveFpPin">Set PIN</button>
+          <button type="button" class="btn btn-ghost" @click="pinFromMobileAll">📱 Sab ka PIN = mobile number</button>
         </div>
         <p v-if="fpMsg" class="text-sm mt-2" :class="fpMsg.includes('set.') || fpMsg.includes('already') ? 'text-emerald-600' : 'text-rose-600'">{{ fpMsg }}</p>
         <div v-if="fpTeacherId && fpCards.length" class="mt-2 space-y-1">

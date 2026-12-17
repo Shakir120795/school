@@ -10,6 +10,7 @@ import { asyncRoute } from "../utils/http.js";
 import { parseCsv, toCsv } from "../utils/csv.js";
 import { hashPassword, randomToken } from "../utils/security.js";
 import { teacherDetailReady, designationReady } from "../utils/deviceCompat.js";
+import { ensureMobilePin } from "../services/staffPin.js";
 import { randomInt } from "node:crypto";
 
 const router = Router();
@@ -270,6 +271,7 @@ router.post("/schools/:schoolId/teachers/import", requireAuth, requireSchool(MAN
           });
         }
       }
+      await ensureMobilePin(schoolId, teacher, phoneDigits);
       const designation = pick(raw, ["designation"]) || pickLoose(raw, ["designation"]) || (role === "STAFF" ? "Staff" : null);
       if (desigReady && designation) {
         await prisma.$executeRaw`UPDATE "TeacherProfile" SET "designation" = ${designation} WHERE "id" = ${teacher.id}`;

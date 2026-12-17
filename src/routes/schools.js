@@ -5,6 +5,7 @@ import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, randomToken, hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
 import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady, designationReady } from "../utils/deviceCompat.js";
 import { queueUserUpsert, queueUserDelete, queueFullSync, queueClearForeignUsers } from "../services/deviceSync.js";
+import { ensureMobilePin } from "../services/staffPin.js";
 
 // Phase 78 helpers: the card number itself (uidValue) is kept next to the
 // hash so gate devices can be synced; it is printed on the card, not a secret.
@@ -1419,6 +1420,8 @@ router.post(
         isVisibleToParents: req.body.isVisibleToParents !== false,
       },
     });
+    const memberUser = await prisma.user.findFirst({ where: { memberships: { some: { id: membership.id } } }, select: { phone: true } });
+    await ensureMobilePin(req.params.schoolId, teacher, memberUser?.phone);
     return res.status(201).json({ teacher });
   })
 );
@@ -1483,6 +1486,7 @@ router.post(
     if (designation && await designationReady()) {
       await prisma.$executeRaw`UPDATE "TeacherProfile" SET "designation" = ${designation} WHERE "id" = ${teacher.id}`;
     }
+    await ensureMobilePin(schoolId, teacher, req.body?.phone);
     return res.status(201).json({ teacher: { id: teacher.id, displayName: fullName, role: "STAFF", designation } });
   })
 );
@@ -1848,6 +1852,27 @@ router.get(
 // enrolled ON the device under a numeric PIN; the app stores that PIN as an
 // NFC-kind staff credential so a device log line with this PIN resolves to
 // the teacher, exactly like a card tap.
+// Phase 135: pehle se added sab teachers/staff ka PIN unke mobile
+// number par set karo — ek click.
+router.post(
+  "/:schoolId/staff-pin-from-mobile",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const schoolId = req.params.schoolId;
+    const teachers = await prisma.teacherProfile.findMany({
+      where: { schoolId },
+      include: { membership: { include: { user: { select: { phone: true } } } } },
+    });
+    let set = 0, skipped = 0;
+    for (const t of teachers) {
+      const pin = await ensureMobilePin(schoolId, t, t.membership?.user?.phone);
+      if (pin) set++; else skipped++;
+    }
+    return res.json({ ok: true, set, skipped, total: teachers.length });
+  })
+);
+
 router.post(
   "/:schoolId/staff-device-pin",
   requireAuth,
