@@ -584,8 +584,8 @@ function printTeacherCards(list) {
     const initials = t.displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     return `<div class="card">
       <div class="head">
-        <div class="school fit">${esc((schoolInfo.value.cardSchoolName || schoolName.value).toUpperCase())}</div>
-        ${schoolInfo.value.address ? `<div class="addr">${esc(schoolInfo.value.address.toUpperCase())}</div>` : ""}
+        <div class="school fit2" data-min="10">${esc((schoolInfo.value.cardSchoolName || schoolName.value).toUpperCase())}</div>
+        ${schoolInfo.value.address ? `<div class="addr fit2" data-min="7">${esc(schoolInfo.value.address.toUpperCase())}</div>` : ""}
       </div>
       <div class="wave"></div>
       <div class="mid">
@@ -605,23 +605,23 @@ function printTeacherCards(list) {
   <style>
     *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
     .card{width:204px;height:324px;border:1px solid #999;border-radius:10px;overflow:hidden;position:relative;background:#f2f2f4;page-break-inside:avoid;text-align:center}
-    .head{background:#4a0d0d;color:#fff;padding:36px 6px 12px}
-    .school{font-weight:900;font-size:15.5px;line-height:1.2;letter-spacing:.2px}
+    .head{background:#4a0d0d;color:#fff;padding:34px 6px 8px}
+    .school{font-weight:900;font-size:14.5px;line-height:1.2;letter-spacing:.2px}
     .addr{color:#ffd54d;font-size:8.5px;font-weight:700;margin-top:4px;line-height:1.3}
-    .wave{height:12px;background:linear-gradient(to right,#f5820b,#ff9d2e);border-radius:0 0 50% 50%/0 0 100% 100%;margin-top:-6px}
-    .mid{display:flex;justify-content:space-between;align-items:flex-start;padding:8px 12px 0}
-    .photo{width:92px;height:116px;object-fit:cover;border:1.5px solid #888;background:#e2e8f0}
+    .wave{height:10px;background:linear-gradient(to right,#f5820b,#ff9d2e);border-radius:0 0 50% 50%/0 0 100% 100%;margin-top:-6px}
+    .mid{display:flex;justify-content:space-between;align-items:flex-start;padding:6px 12px 0}
+    .photo{width:88px;height:104px;object-fit:cover;border:1.5px solid #888;background:#e2e8f0}
     .initials{display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:900;color:#4a0d0d}
     .side{width:80px;padding-top:6px}
-    .logo{width:76px;height:76px;object-fit:contain;mix-blend-mode:multiply}
-    .session{color:#d61f26;font-weight:900;font-size:11.5px;margin-top:8px;line-height:1.3}
-    .name{color:#d61f26;font-weight:900;font-size:19px;margin-top:8px;padding:0 4px;line-height:1.15}
-    .role{color:#0a8a4a;font-weight:900;font-size:13.5px;margin-top:3px;padding:0 4px}
-    .mob{font-weight:900;font-size:14.5px;margin-top:4px;color:#111}
+    .logo{width:64px;height:64px;object-fit:contain;mix-blend-mode:multiply}
+    .session{color:#d61f26;font-weight:900;font-size:11px;margin-top:5px;line-height:1.3}
+    .name{color:#d61f26;font-weight:900;font-size:19px;margin-top:6px;padding:0 4px;line-height:1.15}
+    .role{color:#0a8a4a;font-weight:900;font-size:13.5px;margin-top:2px;padding:0 4px}
+    .mob{font-weight:900;font-size:14.5px;margin-top:3px;color:#111}
     .footwave{position:absolute;left:0;right:0;bottom:0;height:24px;background:linear-gradient(to right,#f5820b 0 18%,#4a0d0d 45%);border-radius:50% 50% 0 0/100% 100% 0 0}
     @media print{body{margin:0}}
   </style></head><body>${cards}<script>
-function fitAll(){document.querySelectorAll('.fit').forEach(function(el){var size=parseFloat(getComputedStyle(el).fontSize);el.style.whiteSpace='nowrap';while(el.scrollWidth>el.clientWidth&&size>7){size-=0.5;el.style.fontSize=size+'px';}});}
+function fitAll(){document.querySelectorAll('.fit').forEach(function(el){var size=parseFloat(getComputedStyle(el).fontSize);el.style.whiteSpace='nowrap';while(el.scrollWidth>el.clientWidth&&size>6){size-=0.5;el.style.fontSize=size+'px';}});document.querySelectorAll('.fit2').forEach(function(el){var size=parseFloat(getComputedStyle(el).fontSize);var min=parseFloat(el.dataset.min||8);el.style.whiteSpace='normal';while(size>min){var lh=parseFloat(getComputedStyle(el).lineHeight)||size*1.25;if(el.scrollHeight<=lh*2+2&&el.scrollWidth<=el.clientWidth)break;size-=0.5;el.style.fontSize=size+'px';}});}
 window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
 <\/script></body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
@@ -652,8 +652,8 @@ function printStudentCards(list) {
       <div class="nameband fit">${esc(s.fullName.toUpperCase())}</div>
       <div class="cls">${esc(roman(className(s.classroomId)))}</div>
       <div class="flabel">Father's / Name & Address</div>
-      ${father ? `<div class="father fit">MR. ${esc(father.replace(/^mr\.?\s*/i, "").toUpperCase())}</div>` : ""}
-      ${s.address ? `<div class="addr fit">${esc(s.address.toUpperCase())}</div>` : ""}
+      ${father ? `<div class="father fit2" data-min="9.5">MR. ${esc(father.replace(/^mr\.?\s*/i, "").toUpperCase())}</div>` : ""}
+      ${s.address ? `<div class="addr fit2" data-min="9">${esc(s.address.toUpperCase())}</div>` : ""}
       <div class="bottom">
         <div>${s.dateOfBirth ? `<div class="dob">D.O.B.: ${esc(dob(s.dateOfBirth))}</div>` : ""}${s.guardian?.phone ? `<div class="mob">Mob.: ${esc(s.guardian.phone)}</div>` : ""}</div>
         <div class="sign"><div class="sig">Principal</div><div>Principal Sign.</div></div>
@@ -665,21 +665,21 @@ function printStudentCards(list) {
     *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
     .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;display:flex;flex-direction:column;padding-top:34px}
     .session{color:#e600c8;font-weight:800;font-size:11px;flex-shrink:0}
-    .photo{width:84px;height:100px;flex-shrink:0;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
+    .photo{width:82px;height:96px;flex-shrink:0;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
     .initials{display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#0000cc}
-    .nameband{background:#0000e6;color:#fff;font-weight:900;font-size:17.5px;padding:6px 4px;margin-top:10px;overflow:hidden;line-height:1.35;flex-shrink:0}
-    .cls{color:#e600c8;font-weight:900;font-size:17px;margin-top:5px;flex-shrink:0;line-height:1.3}
+    .nameband{background:#0000e6;color:#fff;font-weight:900;font-size:17.5px;padding:5px 4px;margin-top:8px;overflow:hidden;line-height:1.35;flex-shrink:0}
+    .cls{color:#e600c8;font-weight:900;font-size:16.5px;margin-top:3px;flex-shrink:0;line-height:1.3}
     .flabel{color:#00b8c9;font-size:8.5px;font-weight:700}
-    .father{color:#0000cc;font-weight:900;font-size:13px;margin-top:2px;padding:0 5px;line-height:1.25}
-    .addr{font-size:12.5px;margin-top:1px;padding:0 5px;line-height:1.25}
-    .bottom{margin-top:auto;padding:4px 10px 8px;flex-shrink:0;display:flex;justify-content:space-between;align-items:flex-end;text-align:left}
+    .father{color:#0000cc;font-weight:900;font-size:12.5px;margin-top:2px;padding:0 5px;line-height:1.25}
+    .addr{font-size:11.5px;margin-top:1px;padding:0 5px;line-height:1.25}
+    .bottom{margin-top:auto;padding:2px 10px 8px;flex-shrink:0;display:flex;justify-content:space-between;align-items:flex-end;text-align:left}
     .dob{color:#d61f26;font-weight:800;font-size:9.5px}
     .mob{color:#0000cc;font-weight:900;font-size:11.5px}
     .sign{text-align:center;color:#d61f26;font-size:8px}
     .sig{font-family:cursive;color:#0a8a4a;font-size:13px}
     @media print{body{margin:0}}
   </style></head><body>${cards}<script>
-function fitAll(){document.querySelectorAll('.fit').forEach(function(el){var size=parseFloat(getComputedStyle(el).fontSize);el.style.whiteSpace='nowrap';while(el.scrollWidth>el.clientWidth&&size>7){size-=0.5;el.style.fontSize=size+'px';}});}
+function fitAll(){document.querySelectorAll('.fit').forEach(function(el){var size=parseFloat(getComputedStyle(el).fontSize);el.style.whiteSpace='nowrap';while(el.scrollWidth>el.clientWidth&&size>6){size-=0.5;el.style.fontSize=size+'px';}});document.querySelectorAll('.fit2').forEach(function(el){var size=parseFloat(getComputedStyle(el).fontSize);var min=parseFloat(el.dataset.min||8);el.style.whiteSpace='normal';while(size>min){var lh=parseFloat(getComputedStyle(el).lineHeight)||size*1.25;if(el.scrollHeight<=lh*2+2&&el.scrollWidth<=el.clientWidth)break;size-=0.5;el.style.fontSize=size+'px';}});}
 window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
 <\/script></body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
@@ -929,7 +929,7 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
               </select>
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
             </div>
-            <label class="label">🏷 Designation (ID card par dikhega)</label>
+            <label class="label">🏷 Designation (shown on ID card)</label>
             <div class="flex gap-2">
               <input v-model="detailDraft.designation" class="input" list="designation-options" placeholder="Teacher" />
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" @click="saveTeacherDesignation(t)">Save</button>
@@ -1006,7 +1006,7 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
               </select>
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
             </div>
-            <label class="label">🏷 Designation (ID card par dikhega)</label>
+            <label class="label">🏷 Designation (shown on ID card)</label>
             <div class="flex gap-2">
               <input v-model="detailDraft.designation" class="input" list="designation-options" placeholder="Teacher" />
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" @click="saveTeacherDesignation(t)">Save</button>
