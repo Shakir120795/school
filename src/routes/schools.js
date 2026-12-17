@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { requireAuth, requireSchool, ADMIN_ROLES } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, randomToken, hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
-import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady } from "../utils/deviceCompat.js";
+import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady, designationReady } from "../utils/deviceCompat.js";
 import { queueUserUpsert, queueUserDelete, queueFullSync, queueClearForeignUsers } from "../services/deviceSync.js";
 
 // Phase 78 helpers: the card number itself (uidValue) is kept next to the
@@ -1455,9 +1455,13 @@ router.post(
     const fullName = String(req.body?.fullName || "").trim();
     if (!fullName) return res.status(400).json({ error: "MISSING_FIELDS", missing: ["fullName"] });
     const schoolId = req.params.schoolId;
+    const phoneDigits = String(req.body?.phone || "").replace(/\D/g, "").slice(-10);
+    const phoneTaken = phoneDigits.length === 10
+      ? await prisma.user.findFirst({ where: { phone: phoneDigits }, select: { id: true } }) : null;
     const user = await prisma.user.create({
       data: {
         email: `helper.${randomToken(8).toLowerCase()}@otp.smartschool.app`,
+        phone: phoneDigits.length === 10 && !phoneTaken ? phoneDigits : undefined,
         fullName,
         passwordHash: await hashPassword(randomToken(24)),
       },
@@ -1475,7 +1479,11 @@ router.post(
         UPDATE "TeacherProfile" SET "address" = ${address}, "guardianName" = ${guardianName}
         WHERE "id" = ${teacher.id}`;
     }
-    return res.status(201).json({ teacher: { id: teacher.id, displayName: fullName, role: "STAFF" } });
+    const designation = typeof req.body?.designation === "string" ? req.body.designation.trim() || null : null;
+    if (designation && await designationReady()) {
+      await prisma.$executeRaw`UPDATE "TeacherProfile" SET "designation" = ${designation} WHERE "id" = ${teacher.id}`;
+    }
+    return res.status(201).json({ teacher: { id: teacher.id, displayName: fullName, role: "STAFF", designation } });
   })
 );
 
@@ -1530,11 +1538,18 @@ router.get(
         FROM "TeacherProfile" WHERE "schoolId" = ${req.params.schoolId}`;
       for (const r of rows) detailByTeacher.set(r.tid, r);
     }
+    if (!isParent && (await designationReady())) {
+      const rows = await prisma.$queryRaw`
+        SELECT "id" AS tid, "designation" AS desig
+        FROM "TeacherProfile" WHERE "schoolId" = ${req.params.schoolId}`;
+      for (const r of rows) detailByTeacher.set(r.tid, { ...(detailByTeacher.get(r.tid) || {}), desig: r.desig });
+    }
     return res.json({
       teachers: teachers.map(({ membership, ...t }) => ({
         ...t,
         role: membership?.role || "TEACHER",
         address: detailByTeacher.get(t.id)?.addr || null,
+        designation: detailByTeacher.get(t.id)?.desig || null,
         guardianName: detailByTeacher.get(t.id)?.gname || null,
         phone: isParent ? null : membership?.user?.phone || null,
         pinLast4: credByTeacher.get(t.id)?.pinLast4 || null,

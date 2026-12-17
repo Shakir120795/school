@@ -76,3 +76,9 @@ export async function teacherDetailReady() {
   }
   return cache.teacherDetail;
 }
+
+// Phase 127: staff designation (Staff/Assistant/...) raw column.
+export async function designationReady() {
+  if (cache.designation == null) cache.designation = await hasColumn("TeacherProfile", "designation");
+  return cache.designation;
+}

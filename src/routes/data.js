@@ -9,7 +9,7 @@ import { requireAuth, requireSchool } from "../middleware/auth.js";
 import { asyncRoute } from "../utils/http.js";
 import { parseCsv, toCsv } from "../utils/csv.js";
 import { hashPassword, randomToken } from "../utils/security.js";
-import { teacherDetailReady } from "../utils/deviceCompat.js";
+import { teacherDetailReady, designationReady } from "../utils/deviceCompat.js";
 import { randomInt } from "node:crypto";
 
 const router = Router();
@@ -201,6 +201,7 @@ router.post("/schools/:schoolId/teachers/import", requireAuth, requireSchool(MAN
   if (!rows.length) return res.status(400).json({ error: "CSV_EMPTY_OR_HEADER_ONLY" });
   if (rows.length > MAX_ROWS) return res.status(400).json({ error: "TOO_MANY_ROWS", max: MAX_ROWS });
   const detailReady = await teacherDetailReady();
+  const desigReady = await designationReady();
   const results = [];
   const seenInFile = new Set();
   let created = 0;
@@ -251,6 +252,10 @@ router.post("/schools/:schoolId/teachers/import", requireAuth, requireSchool(MAN
       }
       const membership = await prisma.schoolMembership.create({ data: { schoolId, userId: user.id, role } });
       const teacher = await prisma.teacherProfile.create({ data: { schoolId, membershipId: membership.id, displayName: name, isVisibleToParents: role === "TEACHER" } });
+      const designation = pick(raw, ["designation"]) || pickLoose(raw, ["designation"]) || (role === "STAFF" ? "Staff" : null);
+      if (desigReady && designation) {
+        await prisma.$executeRaw`UPDATE "TeacherProfile" SET "designation" = ${designation} WHERE "id" = ${teacher.id}`;
+      }
       if (detailReady && (address || guardianName)) {
         await prisma.$executeRaw`UPDATE "TeacherProfile" SET "address" = ${address}, "guardianName" = ${guardianName} WHERE "id" = ${teacher.id}`;
       }

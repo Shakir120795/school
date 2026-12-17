@@ -163,7 +163,7 @@ async function saveEdit() {
   }
 }
 const newTeacher = ref({ phone: "", fullName: "", displayName: "", address: "", guardianName: "" });
-const newHelper = ref({ fullName: "", address: "", guardianName: "" });
+const newHelper = ref({ fullName: "", phone: "", designation: "Staff" });
 const assign = ref({ teacherId: "", classroomId: "", subjectId: "", academicYearId: "" });
 const incharge = ref({ teacherId: "", classroomId: "", academicYearId: "", effectiveFrom: "" });
 
@@ -354,7 +354,7 @@ async function addTeacher() {
 async function addHelper() {
   const r = await api(`/schools/${sid}/staff-helpers`, { method: "POST", body: { ...newHelper.value } });
   note(r, "Staff added — now set their fingerprint PIN below.");
-  if (r.status === 201) { newHelper.value = { fullName: "", address: "", guardianName: "" }; load(); }
+  if (r.status === 201) { newHelper.value = { fullName: "", phone: "", designation: "Staff" }; load(); }
 }
 const detailEditFor = ref(null);
 const detailDraft = ref({ address: "", guardianName: "" });
@@ -818,20 +818,21 @@ function printTeacherCards(list) {
       <form class="card grid md:grid-cols-4 gap-3 mb-4 mt-4" @submit.prevent="addHelper">
         <div class="md:col-span-4 font-semibold">Add staff <span class="text-sm font-normal text-slate-500">— attendance by fingerprint PIN on the gate machine.</span></div>
         <div><label class="label">Full name</label><input v-model="newHelper.fullName" required class="input" /></div>
-        <div><label class="label">Father / Husband name</label><input v-model="newHelper.guardianName" class="input" /></div>
-        <div><label class="label">Address</label><input v-model="newHelper.address" class="input" /></div>
+        <div><label class="label">📱 Mobile number</label><input v-model="newHelper.phone" type="tel" inputmode="numeric" maxlength="13" class="input" placeholder="10-digit mobile" /></div>
+        <div><label class="label">Role</label><select v-model="newHelper.designation" class="input"><option>Staff</option><option>Assistant</option><option>Office Staff</option><option>Driver</option><option>Guard</option><option>Cleaner</option></select></div>
         <div class="flex items-end"><button class="btn btn-primary w-full">Add staff</button></div>
       </form>
       <div v-if="helpers.length" class="grid md:grid-cols-2 gap-3 mb-4">
         <div v-for="t in helpers" :key="t.id" class="card">
           <div class="flex items-start gap-3">
             <div class="font-semibold">{{ t.displayName }}</div>
-            <span class="badge ml-auto bg-slate-100 text-slate-500">Staff</span>
+            <span class="badge ml-auto bg-slate-100 text-slate-500">{{ t.designation || "Staff" }}</span>
           </div>
           <div v-if="t.guardianName || t.address" class="text-sm text-slate-500 mt-1">
             <span v-if="t.guardianName">Father/Husband: <b class="text-slate-700">{{ t.guardianName }}</b></span>
             <span v-if="t.address" class="block">🏠 {{ t.address }}</span>
           </div>
+          <div v-if="t.phone" class="text-sm mt-1">📱 <b>{{ t.phone }}</b></div>
           <div class="text-sm mt-1 flex flex-wrap gap-x-3">
             <span v-if="t.pinLast4">👆 Fingerprint PIN ••••{{ t.pinLast4 }}</span>
             <span v-else class="text-amber-700 font-semibold">👆 PIN not set</span>
