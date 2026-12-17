@@ -60,22 +60,15 @@ export function evaluateScan(policy, eventType, parts) {
     isEarlyExit: false,
   };
   if (!policy) return out;
-  // Phase 157: window aadhi raat paar kare (22:43–00:24) to bhi
-  // sahi hisab — start > end matlab window kal tak jata hai.
-  const inWindow = (start, end) => {
-    const a = hhmmToMinutes(start), b = hhmmToMinutes(end);
-    return a <= b ? parts.minutes >= a && parts.minutes <= b : parts.minutes >= a || parts.minutes <= b;
-  };
   if (eventType === "ENTRY") {
-    out.withinEntryWindow = inWindow(policy.entryStart, policy.entryEnd);
-    out.isLate = inWindow(policy.entryStart, policy.lateAfter) ? false : parts.minutes > hhmmToMinutes(policy.lateAfter) && hhmmToMinutes(policy.entryStart) <= hhmmToMinutes(policy.lateAfter);
-    if (hhmmToMinutes(policy.entryStart) > hhmmToMinutes(policy.lateAfter)) {
-      out.isLate = !(parts.minutes >= hhmmToMinutes(policy.entryStart) || parts.minutes <= hhmmToMinutes(policy.lateAfter));
-    }
+    out.withinEntryWindow =
+      parts.minutes >= hhmmToMinutes(policy.entryStart) && parts.minutes <= hhmmToMinutes(policy.entryEnd);
+    out.isLate = parts.minutes > hhmmToMinutes(policy.lateAfter);
   }
   if (eventType === "EXIT") {
     if (policy.exitStart && policy.exitEnd) {
-      out.withinExitWindow = inWindow(policy.exitStart, policy.exitEnd);
+      out.withinExitWindow =
+        parts.minutes >= hhmmToMinutes(policy.exitStart) && parts.minutes <= hhmmToMinutes(policy.exitEnd);
       out.isEarlyExit = parts.minutes < hhmmToMinutes(policy.exitStart);
     } else {
       out.withinExitWindow = true;
