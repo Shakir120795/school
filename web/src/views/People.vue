@@ -906,7 +906,7 @@ function printStudentCards(list) {
             <div class="flex items-center gap-2"><img v-if="t.photoUrl" :src="t.photoUrl" class="w-10 h-12 rounded object-cover border" alt="" /><label class="btn btn-ghost !py-1.5 cursor-pointer">{{ t.photoUrl ? "Change photo" : "Upload photo" }}<input type="file" accept="image/*" class="hidden" @change="photoToDataUrl($event, (d) => saveTeacherPhoto(t, d))" /></label></div>
             <label class="label">👆 Fingerprint PIN (gate machine)</label>
             <div class="flex gap-2">
-              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — type a new PIN to change' : 'PIN (8-10 digits)'" />
+              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set — mobile number ••••' + t.pinLast4 : 'PIN (8-10 digits)'" />
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.pin" @click="saveDetailPin(t)">Set PIN</button>
             </div>
             <label class="label">🏫 Class incharge</label>
@@ -942,7 +942,7 @@ function printStudentCards(list) {
           </div>
           <button v-if="canManage && phoneEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="phoneEditFor = t.id; phoneDraft = t.phone || ''; phoneMsg = ''">📱 {{ t.phone ? "Change mobile" : "Add mobile" }}</button>
           <button v-if="canManage && cardEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="cardEditFor = t.id; cardDraft = ''; phoneMsg = ''">🪪 {{ t.cardLast4 ? "Change card" : "Link card" }}</button>
-          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: t.pinLast4 && t.phone ? t.phone : '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="printTeacherCards([t])">🖨 ID card</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove teacher</button>
           <a v-if="teacherWa(t)" :href="teacherWa(t)" target="_blank" rel="noopener" class="btn btn-ghost mt-3 !py-1.5 !text-emerald-600 ml-2">💬 WhatsApp</a>
@@ -978,7 +978,7 @@ function printStudentCards(list) {
             <div class="flex items-center gap-2"><img v-if="t.photoUrl" :src="t.photoUrl" class="w-10 h-12 rounded object-cover border" alt="" /><label class="btn btn-ghost !py-1.5 cursor-pointer">{{ t.photoUrl ? "Change photo" : "Upload photo" }}<input type="file" accept="image/*" class="hidden" @change="photoToDataUrl($event, (d) => saveTeacherPhoto(t, d))" /></label></div>
             <label class="label">👆 Fingerprint PIN (gate machine)</label>
             <div class="flex gap-2">
-              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — type a new PIN to change' : 'PIN (8-10 digits)'" />
+              <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set — mobile number ••••' + t.pinLast4 : 'PIN (8-10 digits)'" />
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.pin" @click="saveDetailPin(t)">Set PIN</button>
             </div>
             <label class="label">🏫 Class incharge</label>
@@ -1001,7 +1001,7 @@ function printStudentCards(list) {
               <button type="button" class="btn btn-ghost !py-1.5" @click="detailEditFor = null">Cancel</button>
             </div>
           </div>
-          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: t.pinLast4 && t.phone ? t.phone : '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove</button>
         </div>
       </div>
