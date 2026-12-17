@@ -69,6 +69,22 @@ function tabPin() {
 let activeId = (() => {
   const pin = tabPin();
   if (pin !== null) return pin || null;
+  // Phase 123: teenon PWA ek hi origin/storage share karte hain.
+  // Parent app (/login/parent se khulta hai) LAST account utha
+  // leta tha — jo aksar demo/admin login hota tha — isliye real
+  // parent login ke bawajood demo school dikhta tha. Ab app ke
+  // start page ke hisab se usi audience ka account chuna jata hai.
+  const path = window.location.pathname;
+  const want = path.startsWith("/login/parent") ? "parent"
+    : path.startsWith("/login/teacher") ? "teacher"
+    : path.startsWith("/login/admin") ? "admin" : null;
+  if (want) {
+    const match = Object.values(accounts).find((a) =>
+      want === "admin" ? a.user?.isPlatformAdmin
+      : a.audience === want || a.memberships?.some((m) => m.role === want.toUpperCase()));
+    if (match?.user?.id) { sessionStorage.setItem(TAB_KEY, match.user.id); return match.user.id; }
+    return null; // is audience ka login hi nahi — login form dikhao
+  }
   const last = localStorage.getItem(LAST_KEY);
   if (last && accounts[last]) { sessionStorage.setItem(TAB_KEY, last); return last; }
   const first = Object.keys(accounts)[0] || null;

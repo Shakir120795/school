@@ -50,7 +50,13 @@ async function loadBranding() {
   // aate hi cache bhi update ho jata hai.
   try {
     const cached = JSON.parse(localStorage.getItem("ss_school_info_v1") || "null");
-    if (cached && !Object.keys(schoolInfoById.value).length) schoolInfoById.value = cached;
+    // Phase 123: cache dusre account/school ka ho sakta hai (teenon
+    // app ek storage) — sirf is login ke schools wala hissa dikhao.
+    if (cached && !Object.keys(schoolInfoById.value).length) {
+      const mine = {};
+      for (const m of session.memberships) if (cached[m.schoolId]) mine[m.schoolId] = cached[m.schoolId];
+      schoolInfoById.value = mine;
+    }
   } catch { /* cache kharab ho to ignore */ }
   const mres = await api("/schools/mine", { school: false }).catch(() => null);
   if (mres?.json?.memberships) {
