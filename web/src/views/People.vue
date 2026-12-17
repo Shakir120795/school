@@ -447,6 +447,14 @@ async function linkNfc() {
 // Phase 154: bulk RFID linking — class chuno, har bacche ke saamne
 // card number likho, ek Save me sab link.
 const showBulkCards = ref(false);
+const bulkClass = ref("");
+const bulkOnlyUnlinked = ref(false);
+const bulkRows = computed(() => students.value
+  .filter((s) => s.status === "ACTIVE")
+  .filter((s) => !bulkClass.value || s.classroomId === bulkClass.value)
+  .filter((s) => !bulkOnlyUnlinked.value || !s.cardLast4)
+  .slice()
+  .sort((a, b) => className(a.classroomId).localeCompare(className(b.classroomId), undefined, { numeric: true }) || a.fullName.localeCompare(b.fullName)));
 const bulkCards = ref({});
 const bulkBusy = ref(false);
 const bulkResult = ref("");
@@ -822,12 +830,20 @@ window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
       </div>
       <div v-if="showBulkCards" class="card mb-4">
         <div class="font-semibold text-sm mb-1">🪪 Link RFID cards — one class at a time</div>
-        <p class="text-sm text-slate-500 mb-3">Pick a class above, type each student's card number in the list, then press Save all. Students whose card is already linked show it here — type a new number only to replace it.</p>
+        <p class="text-sm text-slate-500 mb-3">Pick a class, type each student's card number, then press Save all. Students whose card is already linked show it here — type a new number only to replace it.</p>
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <select v-model="bulkClass" class="input !w-auto">
+            <option value="">All classes</option>
+            <option v-for="c in classrooms" :key="c.id" :value="c.id">Class {{ c.name }}{{ c.section ? "-" + c.section : "" }}</option>
+          </select>
+          <label class="flex items-center gap-1.5 text-sm"><input type="checkbox" v-model="bulkOnlyUnlinked" /> Only not linked</label>
+          <span class="text-sm text-slate-500">{{ bulkRows.length }} student(s)</span>
+        </div>
         <div class="max-h-[480px] overflow-auto border border-slate-200 rounded-xl">
           <table class="w-full text-sm">
             <thead class="bg-slate-50 sticky top-0"><tr><th class="text-left px-3 py-2">Student</th><th class="text-left px-3 py-2">Class</th><th class="text-left px-3 py-2">Card number</th></tr></thead>
             <tbody>
-              <tr v-for="s in filteredStudents" :key="s.id" class="border-t border-slate-100">
+              <tr v-for="s in bulkRows" :key="s.id" class="border-t border-slate-100">
                 <td class="px-3 py-1.5 font-medium">{{ s.fullName }} <span class="text-slate-400">({{ s.admissionNo }})</span></td>
                 <td class="px-3 py-1.5">{{ className(s.classroomId) }}</td>
                 <td class="px-3 py-1.5"><input v-model="bulkCards[s.id]" class="input !py-1.5" inputmode="numeric" :placeholder="s.cardLast4 ? 'Linked ••••' + s.cardLast4 : 'Type card number'" /></td>
