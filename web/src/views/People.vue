@@ -599,21 +599,21 @@ function printTeacherCards(list) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>ID Cards — ${esc(schoolName.value)}</title>
   <style>
     *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
-    .card{width:204px;height:324px;border:1px solid #999;border-radius:10px;overflow:hidden;position:relative;background:#f4f4f6;page-break-inside:avoid;text-align:center}
-    .head{background:#4a0d0d;color:#fff;padding:10px 8px 14px}
-    .school{font-weight:900;font-size:13px;line-height:1.25;letter-spacing:.2px}
-    .addr{color:#ffd54d;font-size:7.5px;font-weight:700;margin-top:3px;line-height:1.3}
-    .wave{height:10px;background:linear-gradient(to right,#f5820b,#ff9d2e);border-radius:0 0 50% 50%/0 0 100% 100%;margin-top:-6px}
-    .mid{display:flex;justify-content:space-between;align-items:flex-start;padding:10px 14px 0}
-    .photo{width:78px;height:96px;object-fit:cover;border:1px solid #bbb;background:#e2e8f0}
-    .initials{display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#4a0d0d}
-    .side{width:78px}
-    .logo{width:62px;height:62px;object-fit:contain}
-    .session{color:#d61f26;font-weight:800;font-size:10px;margin-top:6px;line-height:1.3}
-    .name{color:#d61f26;font-weight:900;font-size:16px;margin-top:10px;padding:0 6px;line-height:1.2}
-    .role{color:#0a8a4a;font-weight:800;font-size:11px;margin-top:3px;padding:0 6px}
-    .mob{font-weight:800;font-size:12px;margin-top:4px;color:#111}
-    .footwave{position:absolute;left:0;right:0;bottom:0;height:16px;background:linear-gradient(to right,#f5820b,#4a0d0d);border-radius:50% 50% 0 0/100% 100% 0 0}
+    .card{width:204px;height:324px;border:1px solid #999;border-radius:10px;overflow:hidden;position:relative;background:#f2f2f4;page-break-inside:avoid;text-align:center}
+    .head{background:#4a0d0d;color:#fff;padding:36px 6px 12px}
+    .school{font-weight:900;font-size:15.5px;line-height:1.2;letter-spacing:.2px}
+    .addr{color:#ffd54d;font-size:8.5px;font-weight:700;margin-top:4px;line-height:1.3}
+    .wave{height:12px;background:linear-gradient(to right,#f5820b,#ff9d2e);border-radius:0 0 50% 50%/0 0 100% 100%;margin-top:-6px}
+    .mid{display:flex;justify-content:space-between;align-items:flex-start;padding:8px 12px 0}
+    .photo{width:92px;height:116px;object-fit:cover;border:1.5px solid #888;background:#e2e8f0}
+    .initials{display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:900;color:#4a0d0d}
+    .side{width:80px;padding-top:6px}
+    .logo{width:76px;height:76px;object-fit:contain;mix-blend-mode:multiply}
+    .session{color:#d61f26;font-weight:900;font-size:11.5px;margin-top:8px;line-height:1.3}
+    .name{color:#d61f26;font-weight:900;font-size:19px;margin-top:8px;padding:0 4px;line-height:1.15}
+    .role{color:#0a8a4a;font-weight:900;font-size:13.5px;margin-top:3px;padding:0 4px}
+    .mob{font-weight:900;font-size:14.5px;margin-top:4px;color:#111}
+    .footwave{position:absolute;left:0;right:0;bottom:0;height:24px;background:linear-gradient(to right,#f5820b 0 18%,#4a0d0d 45%);border-radius:50% 50% 0 0/100% 100% 0 0}
     @media print{body{margin:0}}
   </style></head><body>${cards}<script>window.onload=()=>window.print()<\/script></body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
@@ -657,13 +657,13 @@ function printStudentCards(list) {
     *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
     .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;position:relative;padding-top:52px}
     .session{color:#e600c8;font-weight:800;font-size:11px}
-    .photo{width:82px;height:102px;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
+    .photo{width:96px;height:120px;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
     .initials{display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#0000cc}
-    .nameband{background:#0000e6;color:#fff;font-weight:900;font-size:15px;padding:4px 4px;margin-top:12px;line-height:1.2}
-    .cls{color:#e600c8;font-weight:900;font-size:15px;margin-top:5px}
+    .nameband{background:#0000e6;color:#fff;font-weight:900;font-size:17.5px;padding:5px 4px;margin-top:12px;line-height:1.2}
+    .cls{color:#e600c8;font-weight:900;font-size:17px;margin-top:5px}
     .flabel{color:#00b8c9;font-size:8.5px;font-weight:700}
-    .father{color:#0000cc;font-weight:900;font-size:11.5px;margin-top:2px;padding:0 5px;line-height:1.25}
-    .addr{font-size:11px;margin-top:1px;padding:0 5px;line-height:1.25}
+    .father{color:#0000cc;font-weight:900;font-size:13px;margin-top:2px;padding:0 5px;line-height:1.25}
+    .addr{font-size:12.5px;margin-top:1px;padding:0 5px;line-height:1.25}
     .bottom{position:absolute;left:10px;right:10px;bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;text-align:left}
     .dob{color:#d61f26;font-weight:800;font-size:9.5px}
     .mob{color:#0000cc;font-weight:900;font-size:11.5px}
