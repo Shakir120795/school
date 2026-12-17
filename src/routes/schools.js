@@ -1398,6 +1398,30 @@ router.put(
   })
 );
 
+// Phase 139: father name khaali ho to guardian hi father mana
+// jata hai (shakir ka niyam) — ek click me sab bhar do, jo pehle
+// se bhara hai use haath nahi lagta.
+router.post(
+  "/:schoolId/students/father-from-guardian",
+  requireAuth,
+  requireSchool(WRITE),
+  asyncRoute(async (req, res) => {
+    const schoolId = req.params.schoolId;
+    const students = await prisma.student.findMany({
+      where: { schoolId, OR: [{ fatherName: null }, { fatherName: "" }] },
+      select: { id: true, guardianLinks: { select: { guardian: { select: { fullName: true } } }, take: 1 } },
+    });
+    let filled = 0;
+    for (const st of students) {
+      const name = st.guardianLinks[0]?.guardian?.fullName;
+      if (!name) continue;
+      await prisma.student.update({ where: { id: st.id }, data: { fatherName: name } });
+      filled++;
+    }
+    return res.json({ ok: true, filled });
+  })
+);
+
 // --- Teachers, assignments, incharge -------------------------------------------------
 router.post(
   "/:schoolId/teachers",
@@ -1437,6 +1461,11 @@ router.patch(
       where: { id: req.params.teacherProfileId, schoolId: req.params.schoolId },
     });
     if (!teacher) return res.status(404).json({ error: "TEACHER_NOT_FOUND" });
+    if (typeof req.body?.photoUrl === "string" && req.body.photoUrl) {
+      if (req.body.photoUrl.length > 350000) return res.status(400).json({ error: "PHOTO_TOO_LARGE" });
+      await prisma.teacherProfile.update({ where: { id: teacher.id }, data: { photoUrl: req.body.photoUrl } });
+      if (req.body.address === undefined && req.body.guardianName === undefined) return res.json({ ok: true, photoUrl: true });
+    }
     if (!(await teacherDetailReady())) return res.status(503).json({ error: "DB_UPDATE_NEEDED" });
     const address = typeof req.body?.address === "string" ? req.body.address.trim() || null : null;
     const guardianName = typeof req.body?.guardianName === "string" ? req.body.guardianName.trim() || null : null;

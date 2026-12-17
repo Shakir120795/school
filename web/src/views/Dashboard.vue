@@ -17,6 +17,16 @@ const notices = ref([]);
 const holidays = ref([]);
 const school = ref(null);
 const loading = ref(true);
+// Phase 139: aaj birthday wale bacche — line tabhi dikhti hai jab
+// kisi ka birthday ho, warna kuch nahi (shakir ka niyam).
+const birthdaysToday = computed(() => {
+  const now = new Date();
+  return studentsAll.value.filter((st) => {
+    if (!st.dateOfBirth || st.status !== "ACTIVE") return false;
+    const d = new Date(st.dateOfBirth);
+    return d.getUTCDate() === now.getDate() && d.getUTCMonth() === now.getMonth();
+  });
+});
 const holForm = ref({ from: "", to: "", name: "" });
 const missingRoll = ref([]);
 const msg = ref("");
@@ -211,6 +221,9 @@ onMounted(() => { if (role !== "PARENT" && role !== "PLATFORM_ADMIN") { load(); 
     <!-- Header — Phase 44b: school ki apni band, peeche bada halka
          logo/initials watermark ke roop me (cards ke upar nahi,
          band ke andar hi dikhta hai). -->
+    <div v-if="birthdaysToday.length" class="rounded-3xl border border-pink-200 bg-pink-50 px-4 py-3 mb-4 text-sm">
+      🎂 <b>Aaj birthday hai:</b> {{ birthdaysToday.map((b) => b.fullName).join(", ") }}
+    </div>
     <div class="relative overflow-hidden rounded-3xl bg-white border border-slate-200 px-4 py-4 md:px-5 mb-5">
       <img v-if="school?.logoUrl" :src="school.logoUrl" alt="" aria-hidden="true" class="pointer-events-none absolute -right-4 -top-6 w-36 h-36 object-contain opacity-10" />
       <div v-else-if="school" aria-hidden="true" class="pointer-events-none absolute -right-2 -top-8 text-[104px] leading-none font-black text-[#0a2436] opacity-[0.07] select-none">{{ schoolInitials }}</div>

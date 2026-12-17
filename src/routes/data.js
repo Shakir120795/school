@@ -139,7 +139,7 @@ router.post("/schools/:schoolId/import/students", requireAuth, requireSchool(MAN
           academicYearId: year.id,
           rollNo: pick(raw, ["rollNo", "roll"]),
           gender: pick(raw, ["gender"]),
-          fatherName: pick(raw, ["fatherName", "father"]),
+          fatherName: pick(raw, ["fatherName", "father"]) || pick(raw, ["guardianName", "parentName"]) || null,
           motherName: pick(raw, ["motherName", "mother"]),
           address: pick(raw, ["address"]),
           dateOfBirth: parseDob(dobRaw),

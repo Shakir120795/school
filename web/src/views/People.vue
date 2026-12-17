@@ -28,6 +28,21 @@ const emptyStudent = () => ({
 const newStudent = ref(emptyStudent());
 // Phase 60: list pehle, form baad me — Add student form toggle ke peeche.
 const showAdd = ref(false);
+function photoToDataUrl(e, apply) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 256 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    apply(canvas.toDataURL("image/jpeg", 0.85));
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(file);
+}
 function onStudentPhoto(e) {
   const file = e.target.files?.[0];
   if (!file) return;
@@ -85,7 +100,7 @@ function startEdit(s) {
     photoUrl: s.photoUrl || "",
     gender: s.gender || "",
     dateOfBirth: s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : "",
-    fatherName: s.fatherName || "",
+    fatherName: s.fatherName || s.guardian?.name || "",
     motherName: s.motherName || "",
     address: s.address || "",
     // Phase 86: parent ka mobile yahi se — yahi OTP login ki
@@ -358,6 +373,11 @@ async function addHelper() {
 }
 const detailEditFor = ref(null);
 const detailDraft = ref({ address: "", guardianName: "" });
+async function saveTeacherPhoto(t, dataUrl) {
+  const r = await api(`/schools/${sid}/teachers/${t.id}/detail`, { method: "PATCH", body: { photoUrl: dataUrl } });
+  if (r.status === 200) { t.photoUrl = dataUrl; phoneMsg.value = `Photo saved for ${t.displayName}.`; }
+  else phoneMsg.value = "Photo could not be saved.";
+}
 async function saveDetailPin(t) {
   const r = await api(`/schools/${sid}/staff-device-pin`, { method: "POST", body: { teacherProfileId: t.id, pin: detailDraft.value.pin } });
   if (r.status === 201 || r.status === 200) {
@@ -595,6 +615,11 @@ function printTeacherCards(list) {
   window.open(url, "_blank");
 }
 
+async function fillFatherNames() {
+  const r = await api(`/schools/${sid}/students/father-from-guardian`, { method: "POST", body: {} });
+  msg.value = r.status === 200 ? `${r.json.filled} baccho ka father name guardian se bhar gaya.` : "Father name nahi bhar paya.";
+  load();
+}
 function printStudentCards(list) {
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const session = years.value[0]?.name || "";
@@ -696,7 +721,7 @@ function printStudentCards(list) {
         <div class="md:col-span-2"><label class="label">📱 Parent mobile (OTP is sent to this number)</label><input v-model="editing.parentPhone" type="tel" inputmode="numeric" maxlength="13" class="input !text-lg font-semibold" placeholder="10-digit mobile number" /></div>
         <div><label class="label">Full name</label><input v-model="editing.fullName" required class="input" /></div>
         <div><label class="label">Roll No</label><input v-model="editing.rollNo" class="input" /></div>
-        <div><label class="label">Photo URL</label><input v-model="editing.photoUrl" class="input" placeholder="https://…" /></div>
+        <div><label class="label">Photo</label><div class="flex items-center gap-2"><img v-if="editing.photoUrl" :src="editing.photoUrl" class="w-10 h-12 rounded object-cover border" alt="" /><label class="btn btn-ghost !py-2 cursor-pointer">{{ editing.photoUrl ? "Change photo" : "Upload photo" }}<input type="file" accept="image/*" class="hidden" @change="photoToDataUrl($event, (d) => editing.photoUrl = d)" /></label><button v-if="editing.photoUrl" type="button" class="text-xs text-rose-600 underline" @click="editing.photoUrl = ''">Remove</button></div></div>
         <div><label class="label">Class</label>
           <select v-model="editing.classroomId" class="input"><option value="">—</option><option v-for="c in classrooms" :key="c.id" :value="c.id">{{ c.name }}-{{ c.section }}</option></select></div>
         <div><label class="label">Gender</label>
@@ -753,6 +778,7 @@ function printStudentCards(list) {
         </select>
         <span v-if="stuMissing" class="text-sm font-semibold text-slate-600">{{ filteredStudents.length }} student(s)</span>
         <button v-if="filteredStudents.length" type="button" class="btn btn-ghost !py-1.5 text-xs" @click="printStudentCards(filteredStudents)">🖨 Print ID cards ({{ filteredStudents.length }})</button>
+        <button type="button" class="btn btn-ghost !py-1.5 text-xs" @click="fillFatherNames">👨 Father name = guardian (sab ka bharo)</button>
       </div>
       <div v-if="loading" class="card text-slate-500 animate-pulse mb-4">Loading students…</div>
       <div v-else-if="filteredStudents.length" class="grid sm:grid-cols-2 gap-3">
@@ -871,6 +897,8 @@ function printStudentCards(list) {
             <span v-if="t.address" class="block">🏠 {{ t.address }}</span>
           </div>
           <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
+            <label class="label">📷 Photo (ID card ke liye)</label>
+            <div class="flex items-center gap-2"><img v-if="t.photoUrl" :src="t.photoUrl" class="w-10 h-12 rounded object-cover border" alt="" /><label class="btn btn-ghost !py-1.5 cursor-pointer">{{ t.photoUrl ? "Change photo" : "Upload photo" }}<input type="file" accept="image/*" class="hidden" @change="photoToDataUrl($event, (d) => saveTeacherPhoto(t, d))" /></label></div>
             <label class="label">👆 Fingerprint PIN (gate machine)</label>
             <div class="flex gap-2">
               <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — new PIN likho badalne ke liye' : 'PIN (8-10 digits)'" />
@@ -936,6 +964,8 @@ function printStudentCards(list) {
             <span v-if="t.cardLast4">🪪 Card ••••{{ t.cardLast4 }}</span>
           </div>
           <div v-if="canManage && detailEditFor === t.id" class="grid gap-2 mt-2">
+            <label class="label">📷 Photo (ID card ke liye)</label>
+            <div class="flex items-center gap-2"><img v-if="t.photoUrl" :src="t.photoUrl" class="w-10 h-12 rounded object-cover border" alt="" /><label class="btn btn-ghost !py-1.5 cursor-pointer">{{ t.photoUrl ? "Change photo" : "Upload photo" }}<input type="file" accept="image/*" class="hidden" @change="photoToDataUrl($event, (d) => saveTeacherPhoto(t, d))" /></label></div>
             <label class="label">👆 Fingerprint PIN (gate machine)</label>
             <div class="flex gap-2">
               <input v-model="detailDraft.pin" class="input" inputmode="numeric" maxlength="10" :placeholder="t.pinLast4 ? 'PIN set ••••' + t.pinLast4 + ' — new PIN likho badalne ke liye' : 'PIN (8-10 digits)'" />
