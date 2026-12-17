@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { requireAuth, requireSchool, ADMIN_ROLES } from "../middleware/auth.js";
 import { asyncRoute, requireFields } from "../utils/http.js";
 import { hashPassword, randomToken, hashToken, normalizeNfcUid, nfcToken } from "../utils/security.js";
-import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady, designationReady } from "../utils/deviceCompat.js";
+import { deviceSerialReady, cardUidValueReady, cardPurposeReady, teacherDetailReady, designationReady, teacherDobReady } from "../utils/deviceCompat.js";
 import { queueUserUpsert, queueUserDelete, queueFullSync, queueClearForeignUsers } from "../services/deviceSync.js";
 import { ensureMobilePin } from "../services/staffPin.js";
 
@@ -1461,6 +1461,11 @@ router.patch(
       where: { id: req.params.teacherProfileId, schoolId: req.params.schoolId },
     });
     if (!teacher) return res.status(404).json({ error: "TEACHER_NOT_FOUND" });
+    if (req.body?.dateOfBirth !== undefined && await teacherDobReady()) {
+      const dob = req.body.dateOfBirth ? new Date(req.body.dateOfBirth) : null;
+      await prisma.$executeRaw`UPDATE "TeacherProfile" SET "dateOfBirth" = ${dob} WHERE "id" = ${teacher.id}`;
+      if (req.body.address === undefined && req.body.guardianName === undefined && !req.body.photoUrl) return res.json({ ok: true, dateOfBirth: req.body.dateOfBirth || null });
+    }
     if (typeof req.body?.photoUrl === "string" && req.body.photoUrl) {
       if (req.body.photoUrl.length > 350000) return res.status(400).json({ error: "PHOTO_TOO_LARGE" });
       await prisma.teacherProfile.update({ where: { id: teacher.id }, data: { photoUrl: req.body.photoUrl } });
@@ -1571,6 +1576,12 @@ router.get(
         FROM "TeacherProfile" WHERE "schoolId" = ${req.params.schoolId}`;
       for (const r of rows) detailByTeacher.set(r.tid, r);
     }
+    if (!isParent && (await teacherDobReady())) {
+      const rows = await prisma.$queryRaw`
+        SELECT "id" AS tid, "dateOfBirth" AS dob
+        FROM "TeacherProfile" WHERE "schoolId" = ${req.params.schoolId}`;
+      for (const r of rows) detailByTeacher.set(r.tid, { ...(detailByTeacher.get(r.tid) || {}), dob: r.dob });
+    }
     if (!isParent && (await designationReady())) {
       const rows = await prisma.$queryRaw`
         SELECT "id" AS tid, "designation" AS desig
@@ -1583,6 +1594,7 @@ router.get(
         role: membership?.role || "TEACHER",
         address: detailByTeacher.get(t.id)?.addr || null,
         designation: detailByTeacher.get(t.id)?.desig || null,
+        dateOfBirth: detailByTeacher.get(t.id)?.dob || null,
         guardianName: detailByTeacher.get(t.id)?.gname || null,
         phone: isParent ? null : membership?.user?.phone || null,
         pinLast4: credByTeacher.get(t.id)?.pinLast4 || null,

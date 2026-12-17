@@ -197,6 +197,7 @@ const DB_UPDATE_STATEMENTS = [
   ["TeacherProfile: address column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "address" TEXT`],
   ["TeacherProfile: guardianName column (Phase 96)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "guardianName" TEXT`],
   ["TeacherProfile: designation column (Phase 127)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "designation" TEXT`],
+  ["TeacherProfile: dateOfBirth column (Phase 140)", `ALTER TABLE "TeacherProfile" ADD COLUMN IF NOT EXISTS "dateOfBirth" DATE`],
   ["Student.kitExtraPaise column (Phase 104)", `ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "kitExtraPaise" INTEGER NOT NULL DEFAULT 0`],
   ["KitReissue table (Phase 103)", `CREATE TABLE IF NOT EXISTS "KitReissue" (
      "id" TEXT PRIMARY KEY,

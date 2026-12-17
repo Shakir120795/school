@@ -373,6 +373,11 @@ async function addHelper() {
 }
 const detailEditFor = ref(null);
 const detailDraft = ref({ address: "", guardianName: "" });
+async function saveTeacherDob(t) {
+  const r = await api(`/schools/${sid}/teachers/${t.id}/detail`, { method: "PATCH", body: { dateOfBirth: detailDraft.value.dateOfBirth || null } });
+  if (r.status === 200) { t.dateOfBirth = detailDraft.value.dateOfBirth; phoneMsg.value = `Date of birth saved for ${t.displayName}.`; }
+  else phoneMsg.value = "Date of birth could not be saved — run Apply database updates in the owner Console first.";
+}
 async function saveTeacherPhoto(t, dataUrl) {
   const r = await api(`/schools/${sid}/teachers/${t.id}/detail`, { method: "PATCH", body: { photoUrl: dataUrl } });
   if (r.status === 200) { t.photoUrl = dataUrl; phoneMsg.value = `Photo saved for ${t.displayName}.`; }
@@ -912,6 +917,11 @@ function printStudentCards(list) {
               </select>
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
             </div>
+            <label class="label">🎂 Date of birth (birthday line ke liye)</label>
+            <div class="flex gap-2">
+              <input v-model="detailDraft.dateOfBirth" type="date" class="input" />
+              <button type="button" class="btn btn-primary !py-1.5 shrink-0" @click="saveTeacherDob(t)">Save DOB</button>
+            </div>
             <input v-model="detailDraft.guardianName" class="input" placeholder="Father / Husband name" />
             <input v-model="detailDraft.address" class="input" placeholder="Address" />
             <div class="flex gap-2">
@@ -932,7 +942,7 @@ function printStudentCards(list) {
           </div>
           <button v-if="canManage && phoneEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="phoneEditFor = t.id; phoneDraft = t.phone || ''; phoneMsg = ''">📱 {{ t.phone ? "Change mobile" : "Add mobile" }}</button>
           <button v-if="canManage && cardEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="cardEditFor = t.id; cardDraft = ''; phoneMsg = ''">🪪 {{ t.cardLast4 ? "Change card" : "Link card" }}</button>
-          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 ml-2" @click="printTeacherCards([t])">🖨 ID card</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove teacher</button>
           <a v-if="teacherWa(t)" :href="teacherWa(t)" target="_blank" rel="noopener" class="btn btn-ghost mt-3 !py-1.5 !text-emerald-600 ml-2">💬 WhatsApp</a>
@@ -979,6 +989,11 @@ function printStudentCards(list) {
               </select>
               <button type="button" class="btn btn-primary !py-1.5 shrink-0" :disabled="!detailDraft.inchargeClassId" @click="saveDetailIncharge(t)">Save incharge</button>
             </div>
+            <label class="label">🎂 Date of birth (birthday line ke liye)</label>
+            <div class="flex gap-2">
+              <input v-model="detailDraft.dateOfBirth" type="date" class="input" />
+              <button type="button" class="btn btn-primary !py-1.5 shrink-0" @click="saveTeacherDob(t)">Save DOB</button>
+            </div>
             <input v-model="detailDraft.guardianName" class="input" placeholder="Father / Husband name" />
             <input v-model="detailDraft.address" class="input" placeholder="Address" />
             <div class="flex gap-2">
@@ -986,7 +1001,7 @@ function printStudentCards(list) {
               <button type="button" class="btn btn-ghost !py-1.5" @click="detailEditFor = null">Cancel</button>
             </div>
           </div>
-          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
+          <button v-if="canManage && detailEditFor !== t.id" class="btn btn-ghost mt-3 !py-1.5" @click="detailEditFor = t.id; detailDraft = { address: t.address || '', guardianName: t.guardianName || '', pin: '', dateOfBirth: t.dateOfBirth ? String(t.dateOfBirth).slice(0, 10) : '', inchargeClassId: t.inchargeAssignments?.[0]?.classroomId || '' }">✏️ Detail</button>
           <button v-if="canManage" class="btn btn-ghost mt-3 !py-1.5 !text-rose-600 ml-2" @click="removeTeacher(t)">🗑 Remove</button>
         </div>
       </div>

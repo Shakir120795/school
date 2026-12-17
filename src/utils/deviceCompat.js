@@ -82,3 +82,9 @@ export async function designationReady() {
   if (cache.designation == null) cache.designation = await hasColumn("TeacherProfile", "designation");
   return cache.designation;
 }
+
+// Phase 140: teacher DOB raw column (birthday line ke liye).
+export async function teacherDobReady() {
+  if (cache.teacherDob == null) cache.teacherDob = await hasColumn("TeacherProfile", "dateOfBirth");
+  return cache.teacherDob;
+}
