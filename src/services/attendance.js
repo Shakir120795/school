@@ -71,10 +71,16 @@ export async function decideGateDirection(schoolId, card, scannedAt, timezone) {
   const exited = day?.[t.exitField];
   if (!entered && !exited) return "ENTRY";
   if (exited) return null;
-  // Entry ho chuki, exit baki: exit time se pehle tap ignore.
+  // Entry ho chuki, exit baki. Phase 153: galti se doosra tap
+  // exit nahi banega — exit tabhi jab (1) entry exit-time se
+  // PEHLE hui ho, (2) ab exit time aa gaya ho, (3) entry ko kam
+  // se kam 30 minute ho gaye hon.
   const policy = await activePolicy(schoolId, t.policyScope);
   if (policy?.exitStart) {
-    return parts.minutes >= hhmmToMinutes(policy.exitStart) ? "EXIT" : null;
+    const exitMin = hhmmToMinutes(policy.exitStart);
+    const entryParts = localParts(new Date(entered), timezone);
+    const gapOk = scannedAt.getTime() - new Date(entered).getTime() >= 30 * 60 * 1000;
+    return entryParts.minutes < exitMin && parts.minutes >= exitMin && gapOk ? "EXIT" : null;
   }
   // Policy me exit time nahi: entry ke 30 minute ke andar ke tap
   // ignore, uske baad wala tap exit.
