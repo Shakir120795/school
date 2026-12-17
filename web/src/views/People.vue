@@ -579,7 +579,7 @@ function printTeacherCards(list) {
     const initials = t.displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     return `<div class="card">
       <div class="head">
-        <div class="school">${esc((schoolInfo.value.cardSchoolName || schoolName.value).toUpperCase())}</div>
+        <div class="school fit">${esc((schoolInfo.value.cardSchoolName || schoolName.value).toUpperCase())}</div>
         ${schoolInfo.value.address ? `<div class="addr">${esc(schoolInfo.value.address.toUpperCase())}</div>` : ""}
       </div>
       <div class="wave"></div>
@@ -590,8 +590,8 @@ function printTeacherCards(list) {
           ${session ? `<div class="session">SESSION -<br>${esc(session)}</div>` : ""}
         </div>
       </div>
-      <div class="name" style="font-size:${t.displayName.length > 16 ? 15 : t.displayName.length > 12 ? 17 : 19}px">${esc(t.displayName.toUpperCase())}</div>
-      <div class="role">${esc(roleLine.toUpperCase())}</div>
+      <div class="name fit">${esc(t.displayName.toUpperCase())}</div>
+      <div class="role fit">${esc(roleLine.toUpperCase())}</div>
       ${t.phone ? `<div class="mob">Mob.: ${esc(t.phone)}</div>` : ""}
       <div class="footwave"></div>
     </div>`;
@@ -615,7 +615,10 @@ function printTeacherCards(list) {
     .mob{font-weight:900;font-size:14.5px;margin-top:4px;color:#111}
     .footwave{position:absolute;left:0;right:0;bottom:0;height:24px;background:linear-gradient(to right,#f5820b 0 18%,#4a0d0d 45%);border-radius:50% 50% 0 0/100% 100% 0 0}
     @media print{body{margin:0}}
-  </style></head><body>${cards}<script>window.onload=()=>window.print()<\/script></body></html>`;
+  </style></head><body>${cards}<script>
+function fitAll(){document.querySelectorAll('.fit').forEach(function(el){var size=parseFloat(getComputedStyle(el).fontSize);el.style.whiteSpace='nowrap';while(el.scrollWidth>el.clientWidth&&size>7){size-=0.5;el.style.fontSize=size+'px';}});}
+window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
+<\/script></body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   window.open(url, "_blank");
 }
@@ -641,11 +644,11 @@ function printStudentCards(list) {
     return `<div class="card">
       ${session ? `<div class="session">Session -${esc(session)}</div>` : ""}
       ${s.photoUrl ? `<img class="photo" src="${esc(s.photoUrl)}">` : `<div class="photo initials">${esc(initials)}</div>`}
-      <div class="nameband" style="font-size:${s.fullName.length > 18 ? 14 : s.fullName.length > 14 ? 16 : 17.5}px">${esc(s.fullName.toUpperCase())}</div>
+      <div class="nameband fit">${esc(s.fullName.toUpperCase())}</div>
       <div class="cls">${esc(roman(className(s.classroomId)))}</div>
       <div class="flabel">Father's / Name & Address</div>
-      ${father ? `<div class="father">MR. ${esc(father.replace(/^mr\.?\s*/i, "").toUpperCase())}</div>` : ""}
-      ${s.address ? `<div class="addr">${esc(s.address.toUpperCase())}</div>` : ""}
+      ${father ? `<div class="father fit">MR. ${esc(father.replace(/^mr\.?\s*/i, "").toUpperCase())}</div>` : ""}
+      ${s.address ? `<div class="addr fit">${esc(s.address.toUpperCase())}</div>` : ""}
       <div class="bottom">
         <div>${s.dateOfBirth ? `<div class="dob">D.O.B.: ${esc(dob(s.dateOfBirth))}</div>` : ""}${s.guardian?.phone ? `<div class="mob">Mob.: ${esc(s.guardian.phone)}</div>` : ""}</div>
         <div class="sign"><div class="sig">Principal</div><div>Principal Sign.</div></div>
@@ -655,22 +658,25 @@ function printStudentCards(list) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Student ID Cards — ${esc(schoolName.value)}</title>
   <style>
     *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;margin:12px;display:flex;flex-wrap:wrap;gap:14px;background:#fff}
-    .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;position:relative;padding-top:52px}
+    .card{width:204px;height:324px;border:1px solid #999;overflow:hidden;background:#e6f7f7;page-break-inside:avoid;text-align:center;display:flex;flex-direction:column;padding-top:44px}
     .session{color:#e600c8;font-weight:800;font-size:11px}
-    .photo{width:96px;height:120px;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
+    .photo{width:88px;height:108px;flex-shrink:0;object-fit:cover;border:2px solid #00c8d7;margin:8px auto 0;display:block;background:#e2e8f0}
     .initials{display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;color:#0000cc}
-    .nameband{background:#0000e6;color:#fff;font-weight:900;font-size:17.5px;padding:5px 4px;margin-top:12px;line-height:1.2}
+    .nameband{background:#0000e6;color:#fff;font-weight:900;font-size:17.5px;padding:5px 4px;margin-top:10px;overflow:hidden;line-height:1.2}
     .cls{color:#e600c8;font-weight:900;font-size:17px;margin-top:5px}
     .flabel{color:#00b8c9;font-size:8.5px;font-weight:700}
     .father{color:#0000cc;font-weight:900;font-size:13px;margin-top:2px;padding:0 5px;line-height:1.25}
     .addr{font-size:12.5px;margin-top:1px;padding:0 5px;line-height:1.25}
-    .bottom{position:absolute;left:10px;right:10px;bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;text-align:left}
+    .bottom{margin-top:auto;padding:6px 10px 10px;display:flex;justify-content:space-between;align-items:flex-end;text-align:left}
     .dob{color:#d61f26;font-weight:800;font-size:9.5px}
     .mob{color:#0000cc;font-weight:900;font-size:11.5px}
     .sign{text-align:center;color:#d61f26;font-size:8px}
     .sig{font-family:cursive;color:#0a8a4a;font-size:13px}
     @media print{body{margin:0}}
-  </style></head><body>${cards}<script>window.onload=()=>window.print()<\/script></body></html>`;
+  </style></head><body>${cards}<script>
+function fitAll(){document.querySelectorAll('.fit').forEach(function(el){var size=parseFloat(getComputedStyle(el).fontSize);el.style.whiteSpace='nowrap';while(el.scrollWidth>el.clientWidth&&size>7){size-=0.5;el.style.fontSize=size+'px';}});}
+window.onload=function(){fitAll();setTimeout(function(){window.print();},150);};
+<\/script></body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   window.open(url, "_blank");
 }
