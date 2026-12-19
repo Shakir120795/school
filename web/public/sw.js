@@ -6,7 +6,7 @@
 // every icon incl. maskable + apple-touch), a complete never-cache
 // API list (incl. /platform and /push/config, missed before), and
 // only successful (ok) responses are ever put in the cache.
-const CACHE = "smart-campus-v130";
+const CACHE = "smart-campus-v131";
 const CORE = [
   "/",
   "/manifest.webmanifest",

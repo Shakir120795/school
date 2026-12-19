@@ -71,10 +71,14 @@ const notice = ref("");
 // "password" = school-issued login ID + password (current default);
 // "otp" = mobile number + OTP (the original Phase 9 flow, kept intact
 // and re-enabled any time by flipping that one server setting).
-const parentMode = ref("password");
+// Phase 158: parent/teacher login OTP hi hai — form pehle se OTP
+// wala khule, ID/password ek pal ke liye bhi na dikhe (config
+// fetch ke aadhe second me password form flash hota tha). Config
+// agar bole OTP band hai, tabhi password form par jao.
+const parentMode = ref("otp");
 // Phase 83: teacher OTP option sirf tab jab server par MSG91 ready ho.
-const teacherOtpAvailable = ref(false);
-const teacherMode = ref("password"); // "password" | "otp"
+const teacherOtpAvailable = ref(true);
+const teacherMode = ref("otp"); // "password" | "otp"
 // Phase 85: MSG91 widget config server se aati hai (widgetId +
 // tokenAuth browser ke liye hi hote hain). Widget ho to OTP
 // browser se MSG91 ke through jata hai, hamari UI waisi hi
@@ -136,9 +140,9 @@ onMounted(async () => {
   const r = await api("/auth/config", { school: false }).catch(() => null);
   if (r && r.status === 200 && r.json.parentAuthMode) parentMode.value = r.json.parentAuthMode;
   if (r && r.status === 200) teacherOtpAvailable.value = !!r.json.teacherOtp;
-  // Phase 88: teacher login bhi mobile OTP hi hai — OTP service
-  // taiyaar ho to seedha OTP form khule, password form nahi.
-  if (teacherOtpAvailable.value) teacherMode.value = "otp";
+  // Phase 158: OTP form pehle se khula hai; config bole OTP band
+  // hai tabhi password form par wapas jao.
+  if (r && r.status === 200 && !teacherOtpAvailable.value) teacherMode.value = "password";
   if (r && r.status === 200 && r.json.otpWidget) {
     otpWidget.value = r.json.otpWidget;
     loadOtpWidget();
