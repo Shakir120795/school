@@ -32,13 +32,29 @@ const summary = computed(() => {
 // a paper register without touching the class filter. The summary cards
 // above always count the FULL day.
 const attQuery = ref("");
+// Phase 161: count cards are filters. Click Present/Late/Absent/
+// Flagged/Marked to see only those people (class-wise); click the
+// same card again to clear. Works with class filter + search, and
+// on the staff tab too.
+const statusFilter = ref("");
+function toggleStatusFilter(key) {
+  statusFilter.value = statusFilter.value === key ? "" : key;
+}
+function matchStatus(r) {
+  if (!statusFilter.value) return true;
+  if (statusFilter.value === "MARKED") return r.status !== "NOT_MARKED";
+  if (statusFilter.value === "FLAGGED") return !!r.reviewFlag;
+  return r.status === statusFilter.value;
+}
 const visibleRows = computed(() => {
   let list = rows.value;
   if (classFilter.value) list = list.filter((r) => r.student?.classroomId === classFilter.value);
+  list = list.filter(matchStatus);
   const q = attQuery.value.trim().toLowerCase();
   if (q) list = list.filter((r) => `${r.student?.fullName || ""} ${r.student?.admissionNo || ""}`.toLowerCase().includes(q));
   return list;
 });
+const visibleStaffRows = computed(() => staffRows.value.filter(matchStatus));
 const groupedRows = computed(() => {
   const sortedClasses = [...classes.value].sort((a, b) => {
     const na = parseInt(a.name, 10);
@@ -235,13 +251,17 @@ function monthLabel(m) {
       <input v-if="tab === 'students'" v-model="attQuery" class="input flex-1 min-w-[180px]" placeholder="Search student by name or admission no…" />
     </div>
 
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
-      <div class="card !py-3 text-center"><div class="text-xl font-extrabold">{{ loading ? "…" : summary.total }}</div><div class="text-[11px] font-semibold text-slate-500">MARKED</div></div>
-      <div class="card !py-3 text-center"><div class="text-xl font-extrabold text-emerald-600">{{ loading ? "…" : summary.present }}</div><div class="text-[11px] font-semibold text-slate-500">PRESENT</div></div>
-      <div class="card !py-3 text-center"><div class="text-xl font-extrabold text-amber-600">{{ loading ? "…" : summary.late }}</div><div class="text-[11px] font-semibold text-slate-500">LATE</div></div>
-      <div class="card !py-3 text-center"><div class="text-xl font-extrabold text-rose-600">{{ loading ? "…" : summary.absent }}</div><div class="text-[11px] font-semibold text-slate-500">ABSENT</div></div>
-      <div class="card !py-3 text-center"><div class="text-xl font-extrabold text-orange-500">{{ loading ? "…" : summary.flagged }}</div><div class="text-[11px] font-semibold text-slate-500">FLAGGED ⚠</div></div>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-2">
+      <button type="button" class="card !py-3 text-center cursor-pointer transition" :class="statusFilter === 'MARKED' ? '!ring-2 !ring-slate-700 bg-slate-50' : ''" @click="toggleStatusFilter('MARKED')"><div class="text-xl font-extrabold">{{ loading ? "…" : summary.total }}</div><div class="text-[11px] font-semibold text-slate-500">MARKED</div></button>
+      <button type="button" class="card !py-3 text-center cursor-pointer transition" :class="statusFilter === 'PRESENT' ? '!ring-2 !ring-emerald-600 bg-emerald-50' : ''" @click="toggleStatusFilter('PRESENT')"><div class="text-xl font-extrabold text-emerald-600">{{ loading ? "…" : summary.present }}</div><div class="text-[11px] font-semibold text-slate-500">PRESENT</div></button>
+      <button type="button" class="card !py-3 text-center cursor-pointer transition" :class="statusFilter === 'LATE' ? '!ring-2 !ring-amber-500 bg-amber-50' : ''" @click="toggleStatusFilter('LATE')"><div class="text-xl font-extrabold text-amber-600">{{ loading ? "…" : summary.late }}</div><div class="text-[11px] font-semibold text-slate-500">LATE</div></button>
+      <button type="button" class="card !py-3 text-center cursor-pointer transition" :class="statusFilter === 'ABSENT' ? '!ring-2 !ring-rose-600 bg-rose-50' : ''" @click="toggleStatusFilter('ABSENT')"><div class="text-xl font-extrabold text-rose-600">{{ loading ? "…" : summary.absent }}</div><div class="text-[11px] font-semibold text-slate-500">ABSENT</div></button>
+      <button type="button" class="card !py-3 text-center cursor-pointer transition" :class="statusFilter === 'FLAGGED' ? '!ring-2 !ring-orange-500 bg-orange-50' : ''" @click="toggleStatusFilter('FLAGGED')"><div class="text-xl font-extrabold text-orange-500">{{ loading ? "…" : summary.flagged }}</div><div class="text-[11px] font-semibold text-slate-500">FLAGGED ⚠</div></button>
     </div>
+    <p class="text-xs text-slate-400 mb-4">
+      <template v-if="statusFilter">Showing only {{ statusFilter.toLowerCase() }} — <button type="button" class="font-bold text-brand-700 underline" @click="statusFilter = ''">Show all</button></template>
+      <template v-else>Tap a card above to see only those students.</template>
+    </p>
 
     <div v-if="tab === 'students'" class="card !p-0 overflow-x-auto">
       <table class="w-full text-sm mtable">
@@ -260,7 +280,7 @@ function monthLabel(m) {
           </template>
           <tr v-if="loading"><td class="p-3 text-slate-500 animate-pulse" colspan="5">Loading attendance…</td></tr>
           <tr v-else-if="!rows.length"><td class="p-3 text-slate-500" colspan="5">No students in this school yet.</td></tr>
-          <tr v-else-if="!visibleRows.length"><td class="p-3 text-slate-500" colspan="5">No students match your search or class filter.</td></tr>
+          <tr v-else-if="!visibleRows.length"><td class="p-3 text-slate-500" colspan="5">No students match this filter.</td></tr>
         </tbody>
       </table>
     </div>
@@ -269,7 +289,7 @@ function monthLabel(m) {
       <table class="w-full text-sm mtable">
         <thead><tr class="text-left text-slate-500 border-b"><th class="p-3">Staff</th><th class="p-3">Status</th><th class="p-3">Check-in</th><th class="p-3">Check-out</th><th class="p-3">Flags</th></tr></thead>
         <tbody>
-          <tr v-for="r in staffRows" :key="r.id" class="border-b last:border-0">
+          <tr v-for="r in visibleStaffRows" :key="r.id" class="border-b last:border-0">
             <td class="p-3 font-medium">{{ r.teacherProfile?.displayName }}</td>
             <td class="p-3"><span class="badge" :class="statusBadge(r.status)">{{ r.status }}</span></td>
             <td class="p-3">{{ fmt(r.checkInAt) }}</td><td class="p-3">{{ fmt(r.checkOutAt) }}</td>
@@ -277,6 +297,7 @@ function monthLabel(m) {
           </tr>
           <tr v-if="loading"><td class="p-3 text-slate-500 animate-pulse" colspan="5">Loading attendance…</td></tr>
           <tr v-else-if="!staffRows.length"><td class="p-3 text-slate-500" colspan="5">No staff attendance for this date yet.</td></tr>
+          <tr v-else-if="!visibleStaffRows.length"><td class="p-3 text-slate-500" colspan="5">No staff match this filter.</td></tr>
         </tbody>
       </table>
     </div>
