@@ -283,6 +283,32 @@ router.get(
   })
 );
 
+// Phase 159: shared range + tally for student/teacher/class history.
+function historyRange(req) {
+  const tz = req.school.timezone || "Asia/Kolkata";
+  const today = localParts(new Date(), tz).dateStr;
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
+  let to = isDate(req.query.to) ? req.query.to : today;
+  if (to > today) to = today;
+  let from = isDate(req.query.from) ? req.query.from : null;
+  if (!from) { const d = new Date(dateOnly(to)); d.setUTCFullYear(d.getUTCFullYear() - 1); from = d.toISOString().slice(0, 10); }
+  if (from > to) [from, to] = [to, from];
+  let fromD = dateOnly(from);
+  if ((dateOnly(to) - fromD) / 86400000 > 366) { fromD = new Date(dateOnly(to).getTime() - 366 * 86400000); from = fromD.toISOString().slice(0, 10); }
+  return { from, to, fromD, toD: dateOnly(to) };
+}
+function historySummary(rows) {
+  const blank = () => ({ marked: 0, present: 0, late: 0, absent: 0, onLeave: 0, halfDay: 0 });
+  const tally = (acc, st) => { acc.marked++; if (st === "PRESENT") acc.present++; else if (st === "LATE") acc.late++; else if (st === "ABSENT") acc.absent++; else if (st === "ON_LEAVE") acc.onLeave++; else if (st === "HALF_DAY") acc.halfDay++; };
+  const pct = (a) => (a.marked ? Math.round(((a.present + a.late + 0.5 * a.halfDay) / a.marked) * 1000) / 10 : null);
+  const summary = blank(); const byMonth = new Map();
+  for (const r of rows) { tally(summary, r.status); const key = r.localDate.toISOString().slice(0, 7); if (!byMonth.has(key)) byMonth.set(key, { month: key, ...blank() }); tally(byMonth.get(key), r.status); }
+  const months = [...byMonth.values()].sort((a, b) => (a.month < b.month ? 1 : -1)).map((m) => ({ ...m, percentage: pct(m) }));
+  return { summary: { ...summary, percentage: pct(summary) }, months };
+}
+const csvCell = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+const csvTime = (t, tz) => t ? new Date(t).toLocaleTimeString("en-IN", { timeZone: tz || "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+
 // --- Student attendance history (Phase 75) --------------------------------------
 // One student's record over a range — monthwise totals + every day — up to a
 // full year back. Staff stay in their scope (a teacher only her own classes);
@@ -310,53 +336,13 @@ router.get(
       if (!student.classroomId || !ids.includes(student.classroomId))
         return res.status(404).json({ error: "STUDENT_NOT_FOUND" });
     }
-    // Range: default = the last 12 months to today (school timezone); a wider
-    // custom range is clamped to 366 days.
-    const tz = req.school.timezone || "Asia/Kolkata";
-    const today = localParts(new Date(), tz).dateStr;
-    const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
-    let to = isDate(req.query.to) ? req.query.to : today;
-    if (to > today) to = today;
-    let from = isDate(req.query.from) ? req.query.from : null;
-    const toD = dateOnly(to);
-    if (!from) {
-      const d = new Date(toD);
-      d.setUTCFullYear(d.getUTCFullYear() - 1);
-      from = d.toISOString().slice(0, 10);
-    }
-    if (from > to) [from, to] = [to, from];
-    let fromD = dateOnly(from);
-    if ((dateOnly(to) - fromD) / 86400000 > 366) {
-      fromD = new Date(dateOnly(to).getTime() - 366 * 86400000);
-      from = fromD.toISOString().slice(0, 10);
-    }
+    const { from, to, fromD, toD } = historyRange(req);
     const rows = await prisma.studentAttendance.findMany({
-      where: { schoolId, studentId: student.id, localDate: { gte: fromD, lte: dateOnly(to) } },
+      where: { schoolId, studentId: student.id, localDate: { gte: fromD, lte: toD } },
       orderBy: { localDate: "desc" },
       select: { localDate: true, status: true, entryAt: true, exitAt: true, isLate: true, isEarlyExit: true },
     });
-    const blank = () => ({ marked: 0, present: 0, late: 0, absent: 0, onLeave: 0, halfDay: 0 });
-    const tally = (acc, st) => {
-      acc.marked++;
-      if (st === "PRESENT") acc.present++;
-      else if (st === "LATE") acc.late++;
-      else if (st === "ABSENT") acc.absent++;
-      else if (st === "ON_LEAVE") acc.onLeave++;
-      else if (st === "HALF_DAY") acc.halfDay++;
-    };
-    // Late counts as attended; a half day counts as half.
-    const pct = (a) => (a.marked ? Math.round(((a.present + a.late + 0.5 * a.halfDay) / a.marked) * 1000) / 10 : null);
-    const summary = blank();
-    const byMonth = new Map();
-    for (const r of rows) {
-      tally(summary, r.status);
-      const key = r.localDate.toISOString().slice(0, 7);
-      if (!byMonth.has(key)) byMonth.set(key, { month: key, ...blank() });
-      tally(byMonth.get(key), r.status);
-    }
-    const months = [...byMonth.values()]
-      .sort((a, b) => (a.month < b.month ? 1 : -1))
-      .map((m) => ({ ...m, percentage: pct(m) }));
+    const { summary, months } = historySummary(rows);
     return res.json({
       student: {
         id: student.id,
@@ -366,7 +352,7 @@ router.get(
       },
       from,
       to,
-      summary: { ...summary, percentage: pct(summary) },
+      summary,
       months,
       days: rows.map((r) => ({
         localDate: r.localDate.toISOString().slice(0, 10),
@@ -377,6 +363,84 @@ router.get(
         isEarlyExit: r.isEarlyExit,
       })),
     });
+  })
+);
+
+// --- Teacher attendance history (Phase 159) ----------------------------------
+// Admin/principal: any teacher/staff. A teacher: only their own record.
+router.get(
+  "/schools/:schoolId/teachers/:teacherProfileId/attendance-history",
+  requireAuth,
+  requireSchool(STAFF_READ),
+  asyncRoute(async (req, res) => {
+    const schoolId = req.params.schoolId;
+    const teacher = await prisma.teacherProfile.findFirst({
+      where: { id: req.params.teacherProfileId, schoolId },
+      select: { id: true, displayName: true, membershipId: true },
+    });
+    if (!teacher) return res.status(404).json({ error: "TEACHER_NOT_FOUND" });
+    if (req.membership.role === "TEACHER" && teacher.membershipId !== req.membership.id)
+      return res.status(404).json({ error: "TEACHER_NOT_FOUND" });
+    const { from, to, fromD, toD } = historyRange(req);
+    const rows = await prisma.staffAttendance.findMany({
+      where: { schoolId, teacherProfileId: teacher.id, localDate: { gte: fromD, lte: toD } },
+      orderBy: { localDate: "desc" },
+      select: { localDate: true, status: true, checkInAt: true, checkOutAt: true, isLate: true },
+    });
+    const { summary, months } = historySummary(rows);
+    return res.json({
+      teacher: { id: teacher.id, fullName: teacher.displayName, classLabel: "Teacher / staff" },
+      from, to, summary, months,
+      days: rows.map((r) => ({ localDate: r.localDate.toISOString().slice(0, 10), status: r.status, entryAt: r.checkInAt, exitAt: r.checkOutAt, isLate: r.isLate, isEarlyExit: false })),
+    });
+  })
+);
+
+// --- Whole class history CSV (Phase 159) -------------------------------------
+// One click: every active student of the class + every marked day in range.
+// A teacher can download only a class assigned to them.
+router.get(
+  "/schools/:schoolId/classrooms/:classroomId/attendance-history.csv",
+  requireAuth,
+  requireSchool(STAFF_READ),
+  asyncRoute(async (req, res) => {
+    const schoolId = req.params.schoolId;
+    const classroom = await prisma.classroom.findFirst({
+      where: { id: req.params.classroomId, schoolId },
+      select: { id: true, name: true, section: true },
+    });
+    if (!classroom) return res.status(404).json({ error: "CLASS_NOT_FOUND" });
+    if (req.membership.role === "TEACHER") {
+      const ids = await teacherClassIds(schoolId, req.membership.id);
+      if (!ids.includes(classroom.id)) return res.status(404).json({ error: "CLASS_NOT_FOUND" });
+    }
+    const { from, to, fromD, toD } = historyRange(req);
+    const students = await prisma.student.findMany({
+      where: { schoolId, classroomId: classroom.id, status: "ACTIVE" },
+      select: { id: true, fullName: true, admissionNo: true },
+      orderBy: { fullName: "asc" },
+    });
+    const rows = students.length ? await prisma.studentAttendance.findMany({
+      where: { schoolId, studentId: { in: students.map((x) => x.id) }, localDate: { gte: fromD, lte: toD } },
+      select: { studentId: true, localDate: true, status: true, entryAt: true, exitAt: true },
+      orderBy: [{ localDate: "asc" }],
+    }) : [];
+    const byStudent = new Map(students.map((x) => [x.id, []]));
+    for (const r of rows) byStudent.get(r.studentId)?.push(r);
+    const label = `${classroom.name}${classroom.section ? "-" + classroom.section : ""}`;
+    const tz = req.school.timezone || "Asia/Kolkata";
+    const lines = [["Admission No", "Student", "Class", "Date", "Status", "Entry", "Exit", "Present", "Late", "Absent", "Leave", "Half Day", "Marked Days", "Attendance %"].map(csvCell).join(",")];
+    for (const st of students) {
+      const days = byStudent.get(st.id) || [];
+      const { summary } = historySummary(days);
+      const base = [st.admissionNo, st.fullName, label];
+      const totals = [summary.present, summary.late, summary.absent, summary.onLeave, summary.halfDay, summary.marked, summary.percentage ?? ""];
+      if (!days.length) lines.push([...base, "", "Not marked", "", "", ...totals].map(csvCell).join(","));
+      for (const d of days) lines.push([...base, d.localDate.toISOString().slice(0, 10), d.status, csvTime(d.entryAt, tz), csvTime(d.exitAt, tz), ...totals].map(csvCell).join(","));
+    }
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="class-${label}-attendance-${from}-to-${to}.csv"`);
+    return res.send("\uFEFF" + lines.join("\r\n") + "\r\n");
   })
 );
 

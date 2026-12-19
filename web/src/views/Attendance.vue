@@ -132,31 +132,72 @@ function statusBadge(s) {
     HALF_DAY: "bg-purple-100 text-purple-700",
   }[s] || "bg-slate-100 text-slate-600";
 }
-// Student history (Phase 75): one student's record — monthwise or custom
-// dates, up to a full year.
+// Attendance history (Phase 75 + 159): student = class first, then
+// only that class's students; teacher = select teacher. Whole class
+// history downloads as CSV in one click.
+const histMode = ref("student");
+const histClassId = ref("");
 const histStudents = ref([]);
 const histStudentId = ref("");
+const histTeachers = ref([]);
+const histTeacherId = ref("");
 const histFrom = ref("");
 const histTo = ref("");
 const hist = ref(null);
 const histMsg = ref("");
+const histClassStudents = computed(() =>
+  histClassId.value ? histStudents.value.filter((x) => x.classroomId === histClassId.value) : []
+);
+const histPerson = computed(() => hist.value?.student || hist.value?.teacher || null);
 onMounted(async () => {
-  const r = await api(`/schools/${sid}/students`).catch(() => null);
+  const [r, t] = await Promise.all([
+    api(`/schools/${sid}/students`).catch(() => null),
+    api(`/schools/${sid}/teachers`).catch(() => null),
+  ]);
   histStudents.value = r?.json?.students || [];
+  histTeachers.value = t?.json?.teachers || [];
 });
+function histSetMode(m) { histMode.value = m; hist.value = null; histMsg.value = ""; }
+function histClassChanged() { histStudentId.value = ""; hist.value = null; histMsg.value = ""; }
 function dayStr(d) { return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); }
 async function loadHist() {
   histMsg.value = "";
   hist.value = null;
-  if (!histStudentId.value) { histMsg.value = "Select a student first."; return; }
   const q = new URLSearchParams();
   if (histFrom.value) q.set("from", histFrom.value);
   if (histTo.value) q.set("to", histTo.value);
-  const r = await api(`/schools/${sid}/students/${histStudentId.value}/attendance-history?${q}`);
+  let path = "";
+  if (histMode.value === "teacher") {
+    if (!histTeacherId.value) { histMsg.value = "Select a teacher first."; return; }
+    path = `/schools/${sid}/teachers/${histTeacherId.value}/attendance-history?${q}`;
+  } else {
+    if (!histClassId.value) { histMsg.value = "Select a class first."; return; }
+    if (!histStudentId.value) { histMsg.value = "Select a student first."; return; }
+    path = `/schools/${sid}/students/${histStudentId.value}/attendance-history?${q}`;
+  }
+  const r = await api(path);
   if (r.status !== 200) { histMsg.value = friendlyError(r.json?.error) || "History could not be loaded."; return; }
   hist.value = r.json;
   histFrom.value = r.json.from;
   histTo.value = r.json.to;
+}
+async function downloadClassHist() {
+  histMsg.value = "";
+  if (!histClassId.value) { histMsg.value = "Select a class first."; return; }
+  const q = new URLSearchParams();
+  if (histFrom.value) q.set("from", histFrom.value);
+  if (histTo.value) q.set("to", histTo.value);
+  const res = await fetch(`/schools/${sid}/classrooms/${histClassId.value}/attendance-history.csv?${q}`, {
+    headers: { authorization: `Bearer ${session.accessToken}`, "x-school-id": sid },
+  }).catch(() => null);
+  if (!res?.ok) { histMsg.value = "Class history could not be downloaded."; return; }
+  const c = classes.value.find((x) => x.id === histClassId.value);
+  const label = c ? `${c.name}${c.section ? "-" + c.section : ""}` : "class";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = `class-${label}-attendance-history.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function histQuick(kind) {
   const now = new Date();
@@ -288,12 +329,26 @@ function monthLabel(m) {
     </div>
 
     <div class="card mt-4">
-      <div class="font-semibold mb-1">📅 Student attendance history</div>
-      <p class="text-sm text-slate-500 mb-3">One student's full record — pick a month, or your own dates, up to one year back.</p>
+      <div class="font-semibold mb-1">📅 Attendance history</div>
+      <p class="text-sm text-slate-500 mb-3">Student or teacher — full record for a month, or your own dates, up to one year back.</p>
+      <div class="flex gap-2 mb-3">
+        <button type="button" class="btn flex-1 sm:flex-none" :class="histMode === 'student' ? 'btn-primary' : 'btn-ghost'" @click="histSetMode('student')">Student</button>
+        <button type="button" class="btn flex-1 sm:flex-none" :class="histMode === 'teacher' ? 'btn-primary' : 'btn-ghost'" @click="histSetMode('teacher')">Teacher</button>
+      </div>
       <div class="flex flex-wrap gap-2 items-center mb-3">
-        <select v-model="histStudentId" class="input !w-64">
-          <option value="">— Select student —</option>
-          <option v-for="s in histStudents" :key="s.id" :value="s.id">{{ s.fullName }} ({{ s.admissionNo }})</option>
+        <template v-if="histMode === 'student'">
+          <select v-model="histClassId" class="input !w-48 text-base" @change="histClassChanged">
+            <option value="">— Select class —</option>
+            <option v-for="c in classes" :key="c.id" :value="c.id">Class {{ c.name }}<span v-if="c.section">-{{ c.section }}</span></option>
+          </select>
+          <select v-model="histStudentId" class="input !w-64 text-base" :disabled="!histClassId">
+            <option value="">{{ histClassId ? "— Select student —" : "Select class first" }}</option>
+            <option v-for="s in histClassStudents" :key="s.id" :value="s.id">{{ s.fullName }} ({{ s.admissionNo }})</option>
+          </select>
+        </template>
+        <select v-else v-model="histTeacherId" class="input !w-64 text-base">
+          <option value="">— Select teacher —</option>
+          <option v-for="t in histTeachers" :key="t.id" :value="t.id">{{ t.displayName }}</option>
         </select>
         <button type="button" class="btn btn-ghost !py-1.5" @click="histQuick('month')">This month</button>
         <button type="button" class="btn btn-ghost !py-1.5" @click="histQuick('3m')">Last 3 months</button>
@@ -302,11 +357,12 @@ function monthLabel(m) {
         <span class="text-slate-400 text-sm">to</span>
         <input v-model="histTo" type="date" class="input !w-40" />
         <button type="button" class="btn btn-primary !py-1.5" @click="loadHist">Show</button>
+        <button v-if="histMode === 'student'" type="button" class="btn btn-ghost !py-1.5" :disabled="!histClassId" @click="downloadClassHist">⬇ Whole class history (CSV)</button>
       </div>
       <p v-if="histMsg" class="text-sm text-rose-600 mb-2">{{ histMsg }}</p>
       <template v-if="hist">
         <div class="flex flex-wrap gap-2 mb-3">
-          <span class="chip bg-slate-100 text-slate-700">{{ hist.student.fullName }} · {{ hist.student.classLabel || "—" }}</span>
+          <span class="chip bg-slate-100 text-slate-700">{{ histPerson?.fullName }} · {{ histPerson?.classLabel || "—" }}</span>
           <span class="chip bg-brand-50 text-brand-700 font-bold">{{ hist.summary.percentage ?? "–" }}% attendance</span>
           <span class="chip bg-green-100 text-green-700">Present {{ hist.summary.present }}</span>
           <span class="chip bg-amber-100 text-amber-700">Late {{ hist.summary.late }}</span>
