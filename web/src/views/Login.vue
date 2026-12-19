@@ -407,7 +407,8 @@ function finishLogin(old) {
           <div class="text-lg font-bold mb-1">{{ pageTitle }}</div>
           <p class="text-sm text-slate-500 mb-4">{{ pageNote }}</p>
           <label class="label">Mobile number</label>
-          <input v-model="phone" type="tel" inputmode="numeric" maxlength="13" required class="input mb-3 !text-lg tracking-wide" placeholder="10-digit mobile number" :disabled="otpSent" />
+          <input v-model="phone" type="tel" inputmode="numeric" maxlength="13" required class="input mb-2 !text-lg tracking-wide" placeholder="10-digit mobile number" :disabled="otpSent" />
+          <p class="text-sm font-semibold text-brand-700 mb-3">The OTP will come on WhatsApp.</p>
           <template v-if="otpSent">
             <label class="label">Enter OTP</label>
             <input v-model="code" type="text" inputmode="numeric" maxlength="6" required class="input mb-2 !text-2xl !tracking-[0.4em] text-center font-bold" placeholder="••••••" />
@@ -425,7 +426,8 @@ function finishLogin(old) {
         <div class="text-lg font-bold mb-1">{{ pageTitle }}</div>
         <p class="text-sm text-slate-500 mb-4">Use the mobile number given to your school office. No password needed — we send an OTP.</p>
         <label class="label">Mobile number</label>
-        <input v-model="phone" type="tel" inputmode="numeric" maxlength="13" required class="input mb-3 !text-lg tracking-wide" placeholder="10-digit mobile number" :disabled="otpSent" />
+        <input v-model="phone" type="tel" inputmode="numeric" maxlength="13" required class="input mb-2 !text-lg tracking-wide" placeholder="10-digit mobile number" :disabled="otpSent" />
+        <p class="text-sm font-semibold text-brand-700 mb-3">The OTP will come on WhatsApp.</p>
         <template v-if="otpSent">
           <label class="label">Enter OTP</label>
           <input v-model="code" type="text" inputmode="numeric" maxlength="6" required class="input mb-2 !text-2xl !tracking-[0.4em] text-center font-bold" placeholder="••••••" />
